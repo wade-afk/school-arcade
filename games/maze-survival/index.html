@@ -1,0 +1,1405 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>미로 탈출 서바이벌 - 5단계 완결판</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            touch-action: manipulation;
+            user-select: none;
+            overflow-x: hidden;
+        }
+        canvas {
+            display: block;
+            border-radius: 0.75rem;
+            box-shadow: 0 12px 35px -5px rgba(0, 0, 0, 0.75);
+        }
+        .d-pad-btn {
+            transition: all 0.08s ease;
+            box-shadow: 0 4px 0 #0f172a;
+        }
+        .d-pad-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #0f172a;
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.86); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .modal-animate {
+            animation: popIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes dangerPulse {
+            0%, 100% { box-shadow: inset 0 0 25px rgba(239, 68, 68, 0.15); }
+            50% { box-shadow: inset 0 0 75px rgba(239, 68, 68, 0.75); }
+        }
+        .danger-vignette {
+            animation: dangerPulse 0.75s infinite;
+        }
+        @keyframes bossGlow {
+            0%, 100% { box-shadow: 0 0 12px rgba(244, 63, 94, 0.45); }
+            50% { box-shadow: 0 0 24px rgba(244, 63, 94, 0.95); }
+        }
+        .final-stage-glow {
+            animation: bossGlow 1.8s infinite;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center justify-center p-2 sm:p-4 relative">
+
+    <!-- 추격자 근접 시 화면 테두리 붉은 경고 오버레이 -->
+    <div id="danger-overlay" class="fixed inset-0 pointer-events-none z-40 transition-opacity duration-200 opacity-0 danger-vignette"></div>
+
+    <!-- 메인 게임 컨테이너 -->
+    <div class="w-full max-w-4xl bg-slate-900/95 backdrop-blur border border-slate-700/90 rounded-2xl p-3 sm:p-5 shadow-2xl flex flex-col items-center relative z-10">
+        
+        <!-- 상단 타이틀 & 스테이지 선택기 & 사운드/초기화 -->
+        <div class="w-full flex flex-col md:flex-row items-center justify-between gap-3 mb-3 border-b border-slate-800 pb-3">
+            <!-- 좌측 타이틀 & 현재 스테이지 정보 -->
+            <div class="flex items-center gap-3 w-full md:w-auto justify-between md:justify-start">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-600 to-red-800 flex items-center justify-center shadow-lg shadow-rose-900/50 shrink-0 border border-rose-400/30">
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h1 class="text-base sm:text-xl font-black tracking-tight text-white">미로 탈출 서바이벌</h1>
+                            <span id="stage-badge" class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-rose-600 text-white border border-rose-400/50">
+                                STAGE 1 / 5
+                            </span>
+                        </div>
+                        <p id="stage-subtitle" class="text-[11px] sm:text-xs text-slate-400 mt-0.5">입문 · 21×21 · 추격자 1기 · 일반 시야</p>
+                    </div>
+                </div>
+
+                <!-- 모바일 우측 음소거 버튼 -->
+                <button onclick="toggleMute()" id="btn-mute-mobile" class="md:hidden bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1.5 rounded-xl text-xs font-bold border border-slate-700">
+                    🔊
+                </button>
+            </div>
+
+            <!-- 중앙 스테이지 선택 알약 (Stage 1 ~ 5) -->
+            <div class="flex items-center gap-1 bg-slate-950/90 p-1 rounded-xl border border-slate-800" id="stage-pills">
+                <button onclick="selectStage(1)" data-stage="1" class="stage-pill px-2.5 py-1 rounded-lg text-xs font-extrabold transition-all">1</button>
+                <button onclick="selectStage(2)" data-stage="2" class="stage-pill px-2.5 py-1 rounded-lg text-xs font-extrabold transition-all">2</button>
+                <button onclick="selectStage(3)" data-stage="3" class="stage-pill px-2.5 py-1 rounded-lg text-xs font-extrabold transition-all">3</button>
+                <button onclick="selectStage(4)" data-stage="4" class="stage-pill px-2.5 py-1 rounded-lg text-xs font-extrabold transition-all">4</button>
+                <button onclick="selectStage(5)" data-stage="5" class="stage-pill px-2.5 py-1 rounded-lg text-xs font-extrabold transition-all">5 🔥</button>
+            </div>
+
+            <!-- 우측 누적 점수 & 사운드 토글 -->
+            <div class="hidden md:flex items-center gap-2">
+                <div class="bg-slate-950/90 border border-slate-800 px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5">
+                    <span class="text-slate-400">점수</span>
+                    <span id="total-score-display" class="font-extrabold text-emerald-400 tabular-nums">0점</span>
+                </div>
+                <button onclick="toggleMute()" id="btn-mute-desktop" title="효과음 켜기/끄기" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all border border-slate-700">
+                    🔊 소리 켬
+                </button>
+            </div>
+        </div>
+
+        <!-- 상태 표시바 (타이머, 추격자 거리/상태, 스태미나, 힌트, 맵 재생성) -->
+        <div class="w-full grid grid-cols-2 sm:grid-cols-5 gap-2 mb-2.5">
+            <!-- 타이머 -->
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl px-2.5 py-2 flex items-center justify-between">
+                <span class="text-[11px] text-slate-400 font-medium">⏱️ 시간</span>
+                <span id="timer-display" class="text-sm font-bold text-amber-400 tabular-nums">00:00</span>
+            </div>
+
+            <!-- 추격자 상태 표시 -->
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl px-2.5 py-2 flex items-center justify-between">
+                <span class="text-[11px] text-slate-400 font-medium">👾 추격자</span>
+                <span id="chaser-status-text" class="text-xs sm:text-sm font-extrabold text-amber-300 tabular-nums">출현 3.0초</span>
+            </div>
+
+            <!-- 스태미나 게이지 -->
+            <div class="col-span-2 sm:col-span-1 bg-slate-950/80 border border-slate-800 rounded-xl px-2.5 py-2 flex flex-col justify-center">
+                <div class="flex items-center justify-between text-[11px] mb-1">
+                    <span class="text-slate-400 font-medium">⚡ 대시 (Shift)</span>
+                    <span id="stamina-text" class="text-cyan-400 font-bold tabular-nums">100%</span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                    <div id="stamina-bar" class="h-full bg-gradient-to-r from-cyan-500 to-sky-400 transition-all duration-75" style="width: 100%"></div>
+                </div>
+            </div>
+
+            <!-- 힌트 보기 버튼 -->
+            <button onclick="useHint()" id="btn-hint" class="bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 rounded-xl px-2.5 py-2 text-xs font-bold flex items-center justify-center gap-1 transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none">
+                <span>💡</span>
+                <span id="hint-text">힌트 (2회)</span>
+            </button>
+
+            <!-- 맵 재생성 버튼 -->
+            <button onclick="initStage()" class="bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl px-2.5 py-2 text-xs font-bold flex items-center justify-center gap-1 shadow-md shadow-indigo-950/50 transition-all active:scale-95">
+                <span>🔄</span>
+                <span>맵 재생성</span>
+            </button>
+        </div>
+
+        <!-- 스테이지 특수 기믹 / 경고 배너 -->
+        <div id="alert-banner" class="w-full mb-2.5 bg-rose-950/50 border border-rose-500/30 text-rose-200 px-3 py-1.5 rounded-xl text-xs font-medium flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <span id="banner-icon" class="text-sm">🚨</span>
+                <span id="banner-text">STAGE 1 (입문): 3초 뒤 추격자 1기가 깨어납니다. 우회 통로와 대시를 익혀보세요!</span>
+            </div>
+            <span id="mode-badge" class="text-rose-300 font-bold shrink-0 ml-2">일반 시야</span>
+        </div>
+
+        <!-- 미로 캔버스 컨테이너 -->
+        <div id="canvas-wrapper" class="w-full flex justify-center items-center bg-slate-950 p-1.5 sm:p-2.5 rounded-2xl border border-slate-800 relative overflow-hidden">
+            <canvas id="mazeCanvas"></canvas>
+            
+            <!-- 추격자 스폰 카운트다운 오버레이 알림 -->
+            <div id="spawn-toast" class="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 bg-rose-600/95 text-white px-4 py-1.5 rounded-full text-xs sm:text-sm font-black shadow-lg border border-rose-300/40 transition-all duration-300">
+                ⚠️ 추격자 가동까지 3.0초!
+            </div>
+        </div>
+
+        <!-- 범례 및 아이템 안내 -->
+        <div class="w-full flex flex-wrap items-center justify-center gap-3 sm:gap-4 mt-2.5 text-[11px] sm:text-xs text-slate-400">
+            <div class="flex items-center gap-1">
+                <span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block shadow-sm shadow-sky-400"></span>
+                <span>나</span>
+            </div>
+            <div class="flex items-center gap-1">
+                <span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block shadow-sm shadow-rose-500"></span>
+                <span>추격자</span>
+            </div>
+            <div class="flex items-center gap-1">
+                <span class="w-2.5 h-2.5 rounded-sm bg-emerald-400 inline-block shadow-sm shadow-emerald-400"></span>
+                <span>탈출구</span>
+            </div>
+            <div class="flex items-center gap-1">
+                <span class="text-cyan-400 font-bold">◆</span>
+                <span>EMP 트랩 (추격자 3.5초 기절)</span>
+            </div>
+            <div class="flex items-center gap-1">
+                <span class="text-yellow-400 font-bold">■</span>
+                <span>배터리 (스태미나 100% + 시야 확장)</span>
+            </div>
+        </div>
+
+        <!-- 모바일/터치용 방향키 + 대시 컨트롤러 -->
+        <div class="mt-3 flex items-center justify-center gap-6 w-full">
+            <div class="grid grid-cols-3 gap-1.5 w-40 sm:w-44">
+                <div></div>
+                <button onpointerdown="startHoldMove(0, -1)" onpointerup="stopHoldMove()" onpointerleave="stopHoldMove()" aria-label="위로 이동" class="d-pad-btn bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600 rounded-xl h-10 sm:h-11 flex items-center justify-center font-black text-lg">
+                    ▲
+                </button>
+                <div></div>
+                <button onpointerdown="startHoldMove(-1, 0)" onpointerup="stopHoldMove()" onpointerleave="stopHoldMove()" aria-label="왼쪽으로 이동" class="d-pad-btn bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600 rounded-xl h-10 sm:h-11 flex items-center justify-center font-black text-lg">
+                    ◀
+                </button>
+                <button onpointerdown="startHoldMove(0, 1)" onpointerup="stopHoldMove()" onpointerleave="stopHoldMove()" aria-label="아래로 이동" class="d-pad-btn bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600 rounded-xl h-10 sm:h-11 flex items-center justify-center font-black text-lg">
+                    ▼
+                </button>
+                <button onpointerdown="startHoldMove(1, 0)" onpointerup="stopHoldMove()" onpointerleave="stopHoldMove()" aria-label="오른쪽으로 이동" class="d-pad-btn bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600 rounded-xl h-10 sm:h-11 flex items-center justify-center font-black text-lg">
+                    ▶
+                </button>
+            </div>
+
+            <!-- 모바일용 대시 버튼 -->
+            <button onpointerdown="setDash(true)" onpointerup="setDash(false)" onpointerleave="setDash(false)" class="d-pad-btn bg-cyan-600 hover:bg-cyan-500 active:bg-cyan-400 text-slate-950 font-black rounded-2xl w-20 h-20 flex flex-col items-center justify-center shadow-lg border border-cyan-300/40">
+                <span class="text-xl">⚡</span>
+                <span class="text-xs mt-0.5">대시</span>
+                <span class="text-[10px] opacity-80">(Shift)</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- 스테이지 클리어 모달창 (Stage 1 ~ 4 클리어 시) -->
+    <div id="victory-modal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+        <div class="modal-animate bg-slate-900 border border-emerald-500/40 rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl">
+            <div class="w-16 h-16 bg-emerald-500/20 border border-emerald-400/40 rounded-2xl flex items-center justify-center mx-auto mb-3 text-4xl">
+                🏆
+            </div>
+            <div id="clear-stage-label" class="text-xs font-extrabold tracking-wider text-emerald-400 uppercase mb-1">STAGE 1 / 5 CLEAR!</div>
+            <h2 class="text-2xl font-black text-white mb-1">추격자를 따돌리고 탈출!</h2>
+            <p id="next-stage-preview" class="text-xs text-slate-300 mb-5">다음 단계는 더 넓고 복잡한 미로가 기다립니다.</p>
+            
+            <div class="bg-slate-950/90 rounded-2xl p-4 mb-5 grid grid-cols-3 gap-2 border border-slate-800">
+                <div>
+                    <div class="text-[11px] text-slate-400 mb-1">생존 시간</div>
+                    <div id="final-time" class="text-base font-extrabold text-amber-400">00:00</div>
+                </div>
+                <div>
+                    <div class="text-[11px] text-slate-400 mb-1">이동 거리</div>
+                    <div id="final-steps" class="text-base font-extrabold text-sky-400">0칸</div>
+                </div>
+                <div>
+                    <div class="text-[11px] text-slate-400 mb-1">획득 점수</div>
+                    <div id="stage-bonus-score" class="text-base font-extrabold text-emerald-400">+200</div>
+                </div>
+            </div>
+
+            <button onclick="advanceToNextStage()" id="btn-next-stage" class="w-full py-3.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black rounded-xl text-base shadow-lg shadow-emerald-500/25 transition-all active:scale-95">
+                STAGE 2 도전하기 (Enter) 🚀
+            </button>
+        </div>
+    </div>
+
+    <!-- 최종 스테이지 5 완결 엔딩 모달창 -->
+    <div id="campaign-complete-modal" class="fixed inset-0 bg-slate-950/90 backdrop-blur-md hidden items-center justify-center p-4 z-50">
+        <div class="modal-animate bg-gradient-to-b from-slate-900 to-slate-950 border-2 border-amber-400/60 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl">
+            <div class="w-20 h-20 bg-amber-400/20 border border-amber-300/50 rounded-3xl flex items-center justify-center mx-auto mb-3 text-5xl shadow-lg shadow-amber-500/20">
+                👑
+            </div>
+            <div class="text-xs font-black tracking-widest text-amber-400 uppercase mb-1">ALL 5 STAGES CLEARED!</div>
+            <h2 class="text-2xl sm:text-3xl font-black text-white mb-2">완전 탈출 성공!</h2>
+            <p class="text-xs sm:text-sm text-slate-300 mb-5">
+                극한의 어둠과 3마리 추격자의 포위망을 뚫고<br>모든 미로 실험실을 완벽하게 탈출했습니다!
+            </p>
+            
+            <div class="bg-slate-950/90 rounded-2xl p-4 mb-6 grid grid-cols-2 gap-3 border border-amber-500/30">
+                <div>
+                    <div class="text-xs text-slate-400 mb-1">총 누적 점수</div>
+                    <div id="ending-total-score" class="text-xl font-black text-emerald-400">0점</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-400 mb-1">총 생존 시간</div>
+                    <div id="ending-total-time" class="text-xl font-black text-amber-400">00:00</div>
+                </div>
+            </div>
+
+            <button onclick="resetCampaign()" class="w-full py-3.5 bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-black rounded-xl text-base shadow-lg shadow-amber-500/30 transition-all active:scale-95">
+                STAGE 1부터 다시 플레이 (Enter) 🔄
+            </button>
+        </div>
+    </div>
+
+    <!-- 게임 오버 (추격자에게 붙잡힘) 모달창 -->
+    <div id="gameover-modal" class="fixed inset-0 bg-slate-950/90 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+        <div class="modal-animate bg-slate-900 border border-rose-500/50 rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl">
+            <div class="w-16 h-16 bg-rose-500/20 border border-rose-500/40 rounded-2xl flex items-center justify-center mx-auto mb-3 text-4xl">
+                💀
+            </div>
+            <div id="fail-stage-label" class="text-xs font-extrabold tracking-wider text-rose-400 uppercase mb-1">CAUGHT AT STAGE 1 / 5</div>
+            <h2 class="text-2xl font-black text-white mb-1.5">추격자에게 붙잡혔습니다!</h2>
+            <p class="text-xs text-slate-300 mb-5">우회 통로(루프)와 대시(Shift), EMP 트랩을 활용해 따돌리세요.</p>
+            
+            <div class="bg-slate-950/90 rounded-2xl p-3.5 mb-5 flex justify-around border border-slate-800">
+                <div>
+                    <div class="text-[11px] text-slate-400 mb-0.5">도전 스테이지</div>
+                    <div id="fail-stage-val" class="text-base font-extrabold text-rose-400">STAGE 1 / 5</div>
+                </div>
+                <div class="w-px bg-slate-800"></div>
+                <div>
+                    <div class="text-[11px] text-slate-400 mb-0.5">누적 점수</div>
+                    <div id="fail-score-val" class="text-base font-extrabold text-amber-400">0점</div>
+                </div>
+            </div>
+
+            <div class="flex flex-col gap-2">
+                <button onclick="initStage()" class="w-full py-3.5 bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white font-black rounded-xl text-base shadow-lg shadow-rose-600/30 transition-all active:scale-95">
+                    현재 스테이지 재도전 (Enter) 🔄
+                </button>
+                <button onclick="resetCampaign()" class="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl text-xs transition-all">
+                    STAGE 1부터 처음부터 시작
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('mazeCanvas');
+        const ctx = canvas.getContext('2d');
+        const wrapper = document.getElementById('canvas-wrapper');
+
+        const MAX_STAGE = 5;
+
+        // 5단계 스테이지 밸런스 설계 테이블
+        const STAGE_CONFIGS = {
+            1: {
+                w: 21, h: 21,
+                fog: false, radius: 99,
+                chaserInterval: 0.24, // 느림
+                chaserCount: 1,
+                gracePeriod: 3.0,
+                hints: 2,
+                itemsCount: 4,
+                title: '입문',
+                banner: 'STAGE 1 (입문): 3.0초 뒤 추격자 1기가 깨어납니다. 우회 통로와 대시(Shift)를 익혀보세요!'
+            },
+            2: {
+                w: 27, h: 27,
+                fog: false, radius: 99,
+                chaserInterval: 0.195, // 보통
+                chaserCount: 1,
+                gracePeriod: 2.5,
+                hints: 2,
+                itemsCount: 5,
+                title: '가속',
+                banner: 'STAGE 2 (가속): 미로가 확장되고 추격자의 이동 속도가 한층 빨라집니다!'
+            },
+            3: {
+                w: 33, h: 33,
+                fog: true, radius: 5.0,
+                chaserInterval: 0.165, // 빠름
+                chaserCount: 1,
+                gracePeriod: 2.5,
+                hints: 2,
+                itemsCount: 6,
+                title: '암전 시작',
+                banner: 'STAGE 3 (암전): 어둠 모드가 발동됩니다! 손전등 시야와 배터리 아이템을 적극 활용하세요.'
+            },
+            4: {
+                w: 39, h: 39,
+                fog: true, radius: 4.3,
+                chaserInterval: 0.155,
+                chaserCount: 2, // 입구 1기 + 중앙 순찰 1기
+                gracePeriod: 2.0,
+                hints: 2,
+                itemsCount: 7,
+                title: '이중 협공',
+                banner: 'STAGE 4 (협공): 좁아진 시야 속에서 추격자 2마리가 동시에 당신을 사냥합니다!'
+            },
+            5: {
+                w: 45, h: 45,
+                fog: true, radius: 3.7,
+                chaserInterval: 0.145,
+                chaserCount: 3, // 입구 1기 + 중앙 1기 + 출구 방면 1기
+                gracePeriod: 2.0,
+                hints: 1,
+                itemsCount: 8,
+                title: '최종 탈출 🔥',
+                banner: 'FINAL STAGE 5: 극한의 어둠과 추격자 3마리의 포위망을 돌파해 완전 탈출에 성공하세요!'
+            }
+        };
+
+        // Web Audio API 사운드 시스템 (외부 파일 없이 효과음 합성)
+        let audioCtx = null;
+        let isMuted = false;
+
+        function ensureAudio() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (AudioContextClass) {
+                    audioCtx = new AudioContextClass();
+                }
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playTone(freq, type, duration, vol = 0.08, slideToFreq = null) {
+            if (isMuted) return;
+            ensureAudio();
+            if (!audioCtx) return;
+
+            try {
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now);
+                if (slideToFreq) {
+                    osc.frequency.exponentialRampToValueAtTime(slideToFreq, now + duration);
+                }
+                gain.gain.setValueAtTime(vol, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + duration);
+            } catch (e) {
+                // 오디오 재생 제한 무시
+            }
+        }
+
+        const SFX = {
+            step: (dash) => playTone(dash ? 320 : 210, 'triangle', 0.04, dash ? 0.045 : 0.025, dash ? 420 : 180),
+            emp: () => {
+                playTone(880, 'sawtooth', 0.35, 0.12, 110);
+                setTimeout(() => playTone(440, 'sine', 0.3, 0.1, 90), 80);
+            },
+            battery: () => {
+                playTone(523.25, 'sine', 0.12, 0.1, 783.99);
+                setTimeout(() => playTone(1046.5, 'sine', 0.18, 0.1), 90);
+            },
+            hint: () => playTone(660, 'sine', 0.25, 0.08, 880),
+            spawn: () => playTone(140, 'sawtooth', 0.45, 0.14, 65),
+            heartbeat: () => playTone(75, 'sine', 0.14, 0.12, 45),
+            victory: () => {
+                [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+                    setTimeout(() => playTone(f, 'triangle', 0.22, 0.11), i * 100);
+                });
+            },
+            gameover: () => {
+                [240, 190, 140, 95].forEach((f, i) => {
+                    setTimeout(() => playTone(f, 'sawtooth', 0.25, 0.11), i * 110);
+                });
+            }
+        };
+
+        function toggleMute() {
+            isMuted = !isMuted;
+            document.getElementById('btn-mute-desktop').textContent = isMuted ? '🔇 소리 끔' : '🔊 소리 켬';
+            document.getElementById('btn-mute-mobile').textContent = isMuted ? '🔇' : '🔊';
+        }
+
+        // 캠페인 진행 상태
+        let currentStage = 1;
+        let clearedStages = new Set();
+        let totalScore = 0;
+        let campaignTotalTime = 0;
+
+        let cols = 21;
+        let rows = 21;
+        let cellSize = 22;
+
+        let grid = [];
+        let player = { x: 0, y: 1 };
+        let goal = { x: 0, y: 0 };
+        let visitedTrail = new Set();
+        let items = []; // { x, y, type: 'emp' | 'battery' }
+        let shockwaves = []; // EMP 시각 파동 효과 { x, y, radius, alpha }
+
+        // 추격자 AI 상태
+        let chasers = [];
+        let chaserGraceTimer = 3.0;
+        let chaserSpawned = false;
+        let chaserStunTimer = 0;
+
+        // 플레이어 스태미나 및 버프
+        let stamina = 100;
+        let isDashing = false;
+        let visionBoostTimer = 0;
+
+        // 진행 상태 플래그
+        let steps = 0;
+        let elapsedTime = 0;
+        let gameStarted = false;
+        let gameEnded = false;
+
+        // 힌트 및 어둠 모드
+        let hintsRemaining = 2;
+        let showHint = false;
+        let hintTimeout = null;
+        let solutionPath = [];
+        let isFogMode = false;
+        let baseVisionRadius = 5.0;
+
+        // 입력 및 루프 제어
+        let activeKeys = new Set();
+        let holdDirection = null;
+        let playerMoveCooldown = 0;
+        let chaserMoveCooldown = 0;
+        let heartbeatCooldown = 0;
+        let lastFrameTime = 0;
+        let animationFrameId = null;
+
+        // 상단 스테이지 알약 UI 갱신
+        function updateStagePills() {
+            const pills = document.querySelectorAll('.stage-pill');
+            pills.forEach(pill => {
+                const st = Number(pill.dataset.stage);
+                pill.className = 'stage-pill px-2.5 py-1 rounded-lg text-xs font-extrabold transition-all ';
+                if (st === currentStage) {
+                    pill.className += st === 5
+                        ? 'bg-rose-600 text-white shadow-md shadow-rose-600/40 scale-105'
+                        : 'bg-indigo-600 text-white shadow-md shadow-indigo-600/40 scale-105';
+                } else if (clearedStages.has(st)) {
+                    pill.className += 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30';
+                } else {
+                    pill.className += 'text-slate-400 hover:bg-slate-800 hover:text-slate-200';
+                }
+            });
+        }
+
+        function selectStage(stageNum) {
+            if (stageNum < 1 || stageNum > MAX_STAGE) return;
+            currentStage = stageNum;
+            initStage();
+        }
+
+        // 고난도 미로 생성 (DFS + 높은 방향 전환 + 전략적 순환 루프)
+        function generateComplexMaze(w, h) {
+            const maze = Array.from({ length: h }, () => Array(w).fill('#'));
+
+            function carve(x, y, lastDir) {
+                maze[y][x] = ' ';
+                let directions = [
+                    [0, -2],
+                    [0, 2],
+                    [-2, 0],
+                    [2, 0]
+                ];
+
+                for (let i = directions.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [directions[i], directions[j]] = [directions[j], directions[i]];
+                }
+
+                // 75% 확률로 직진을 피하고 꺾이게 만들어 복잡한 갈림길 생성
+                if (lastDir && Math.random() < 0.75) {
+                    directions.sort((a, b) => {
+                        const aSame = (a[0] === lastDir[0] && a[1] === lastDir[1]) ? 1 : 0;
+                        const bSame = (b[0] === lastDir[0] && b[1] === lastDir[1]) ? 1 : 0;
+                        return aSame - bSame;
+                    });
+                }
+
+                for (const dir of directions) {
+                    const [dx, dy] = dir;
+                    const nx = x + dx;
+                    const ny = y + dy;
+
+                    if (nx > 0 && nx < w - 1 && ny > 0 && ny < h - 1 && maze[ny][nx] === '#') {
+                        maze[y + dy / 2][x + dx / 2] = ' ';
+                        carve(nx, ny, dir);
+                    }
+                }
+            }
+
+            carve(1, 1, null);
+
+            // 추격자를 따돌릴 수 있도록 일부 벽을 허물어 순환 우회 통로(Loop) 생성
+            const loopCount = Math.floor((w * h) / 48);
+            let createdLoops = 0;
+            let attempts = 0;
+            while (createdLoops < loopCount && attempts < 500) {
+                attempts++;
+                const rx = 2 + Math.floor(Math.random() * (w - 4));
+                const ry = 2 + Math.floor(Math.random() * (h - 4));
+
+                if (maze[ry][rx] === '#') {
+                    const horizOpen = maze[ry][rx - 1] === ' ' && maze[ry][rx + 1] === ' ' && maze[ry - 1][rx] === '#' && maze[ry + 1][rx] === '#';
+                    const vertOpen = maze[ry - 1][rx] === ' ' && maze[ry + 1][rx] === ' ' && maze[ry][rx - 1] === '#' && maze[ry][rx + 1] === '#';
+                    if (horizOpen || vertOpen) {
+                        maze[ry][rx] = ' ';
+                        createdLoops++;
+                    }
+                }
+            }
+
+            maze[1][0] = ' ';
+            maze[h - 2][w - 1] = ' ';
+            return maze;
+        }
+
+        // 미로 내 전략 아이템 배치
+        function placeItems(w, h, count) {
+            const placed = [];
+            let tries = 0;
+
+            while (placed.length < count && tries < 600) {
+                tries++;
+                const ix = 2 + Math.floor(Math.random() * (w - 4));
+                const iy = 2 + Math.floor(Math.random() * (h - 4));
+
+                if (grid[iy][ix] === ' ' && !(ix <= 3 && iy <= 3) && !(ix === goal.x && iy === goal.y)) {
+                    const tooClose = placed.some(it => Math.abs(it.x - ix) + Math.abs(it.y - iy) < 5);
+                    if (!tooClose) {
+                        const type = placed.length % 2 === 0 ? 'emp' : 'battery';
+                        placed.push({ x: ix, y: iy, type });
+                    }
+                }
+            }
+            return placed;
+        }
+
+        // 가장 가까운 유효 길 좌표 찾기 (추격자 스폰용)
+        function findNearestOpenTile(targetX, targetY) {
+            for (let r = 0; r < 10; r++) {
+                for (let dy = -r; dy <= r; dy++) {
+                    for (let dx = -r; dx <= r; dx++) {
+                        const tx = targetX + dx;
+                        const ty = targetY + dy;
+                        if (tx > 1 && tx < cols - 1 && ty > 1 && ty < rows - 1 && grid[ty][tx] === ' ') {
+                            return { x: tx, y: ty };
+                        }
+                    }
+                }
+            }
+            return { x: 1, y: 1 };
+        }
+
+        // BFS 최단 경로 탐색
+        function findShortestPath(startX, startY, targetX, targetY) {
+            if (startX === targetX && startY === targetY) return [[startX, startY]];
+
+            const queue = [[startX, startY, [[startX, startY]]]];
+            const visited = new Set([`${startX},${startY}`]);
+
+            while (queue.length > 0) {
+                const [cx, cy, path] = queue.shift();
+                if (cx === targetX && cy === targetY) {
+                    return path;
+                }
+
+                const dirs = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+                for (const [dx, dy] of dirs) {
+                    const nx = cx + dx;
+                    const ny = cy + dy;
+                    const key = `${nx},${ny}`;
+
+                    if (
+                        nx >= 0 && nx < cols &&
+                        ny >= 0 && ny < rows &&
+                        grid[ny][nx] === ' ' &&
+                        !visited.has(key)
+                    ) {
+                        visited.add(key);
+                        queue.push([nx, ny, [...path, [nx, ny]]]);
+                    }
+                }
+            }
+            return [];
+        }
+
+        // 화면 크기에 맞춰 캔버스 리사이즈
+        function resizeCanvas() {
+            const containerWidth = wrapper.clientWidth - 16;
+            const maxCanvasHeight = window.innerHeight * 0.52;
+
+            const cellW = Math.floor(containerWidth / cols);
+            const cellH = Math.floor(maxCanvasHeight / rows);
+            cellSize = Math.max(8, Math.min(cellW, cellH, 30));
+
+            canvas.width = cols * cellSize;
+            canvas.height = rows * cellSize;
+            drawMaze();
+        }
+
+        // 현재 스테이지 초기화
+        function initStage() {
+            clearTimeout(hintTimeout);
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+
+            const config = STAGE_CONFIGS[currentStage];
+            cols = config.w;
+            rows = config.h;
+            isFogMode = config.fog;
+            baseVisionRadius = config.radius;
+            hintsRemaining = config.hints;
+
+            elapsedTime = 0;
+            steps = 0;
+            stamina = 100;
+            isDashing = false;
+            visionBoostTimer = 0;
+            gameStarted = false;
+            gameEnded = false;
+            showHint = false;
+            shockwaves = [];
+
+            chasers = [];
+            chaserGraceTimer = config.gracePeriod;
+            chaserSpawned = false;
+            chaserStunTimer = 0;
+            playerMoveCooldown = 0;
+            chaserMoveCooldown = 0;
+            heartbeatCooldown = 0;
+
+            // 상단 배지 및 서브타이틀 갱신
+            const badge = document.getElementById('stage-badge');
+            badge.textContent = currentStage === MAX_STAGE ? 'FINAL STAGE 5' : `STAGE ${currentStage} / ${MAX_STAGE}`;
+            if (currentStage === MAX_STAGE) {
+                badge.classList.add('final-stage-glow');
+            } else {
+                badge.classList.remove('final-stage-glow');
+            }
+
+            document.getElementById('total-score-display').textContent = `${totalScore.toLocaleString()}점`;
+            document.getElementById('stage-subtitle').textContent =
+                `${config.title} · ${cols}×${rows} · 추격자 ${config.chaserCount}기 · ${isFogMode ? '🔦 어둠 모드' : '☀️ 일반 시야'}`;
+
+            document.getElementById('timer-display').textContent = '00:00';
+            document.getElementById('chaser-status-text').textContent = `출현 ${config.gracePeriod.toFixed(1)}초`;
+            document.getElementById('chaser-status-text').className = 'text-xs sm:text-sm font-extrabold text-amber-300 tabular-nums';
+            document.getElementById('danger-overlay').style.opacity = '0';
+
+            const spawnToast = document.getElementById('spawn-toast');
+            spawnToast.textContent = `⚠️ 추격자 가동까지 ${config.gracePeriod.toFixed(1)}초!`;
+            spawnToast.classList.remove('opacity-0', 'scale-90');
+
+            document.getElementById('banner-text').textContent = config.banner;
+            document.getElementById('mode-badge').textContent = isFogMode
+                ? `🔦 시야 ${baseVisionRadius.toFixed(1)}칸`
+                : `👾 추격자 ${config.chaserCount}기`;
+
+            updateStagePills();
+            updateHintButton();
+            updateStaminaUI();
+
+            // 모든 모달 닫기
+            ['victory-modal', 'gameover-modal', 'campaign-complete-modal'].forEach(id => {
+                const el = document.getElementById(id);
+                el.classList.add('hidden');
+                el.classList.remove('flex');
+            });
+
+            grid = generateComplexMaze(cols, rows);
+            player = { x: 0, y: 1 };
+            goal = { x: cols - 1, y: rows - 2 };
+            visitedTrail = new Set([`${player.x},${player.y}`]);
+            items = placeItems(cols, rows, config.itemsCount);
+            solutionPath = findShortestPath(player.x, player.y, goal.x, goal.y);
+
+            resizeCanvas();
+
+            lastFrameTime = performance.now();
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        // 추격자 스폰 실행
+        function spawnChasers() {
+            if (chaserSpawned) return;
+            chaserSpawned = true;
+            SFX.spawn();
+
+            const config = STAGE_CONFIGS[currentStage];
+
+            // 1번 추격자: 입구에서 출현
+            chasers.push({ x: 0, y: 1, id: 1 });
+
+            // 2번 추격자 (Stage 4 이상): 맵 중앙 부근 순찰
+            if (config.chaserCount >= 2) {
+                const pos2 = findNearestOpenTile(Math.floor(cols / 2), Math.floor(rows / 2));
+                chasers.push({ x: pos2.x, y: pos2.y, id: 2 });
+            }
+
+            // 3번 추격자 (Stage 5 최종): 출구 방면 우측 상단/중앙 부근 매복
+            if (config.chaserCount >= 3) {
+                const pos3 = findNearestOpenTile(Math.floor(cols * 0.72), Math.floor(rows * 0.35));
+                chasers.push({ x: pos3.x, y: pos3.y, id: 3 });
+            }
+
+            const spawnToast = document.getElementById('spawn-toast');
+            spawnToast.textContent = `🚨 추격자 ${config.chaserCount}기 가동 시작! 도망치세요!`;
+            setTimeout(() => {
+                spawnToast.classList.add('opacity-0', 'scale-90');
+            }, 1600);
+        }
+
+        function updateHintButton() {
+            const btn = document.getElementById('btn-hint');
+            const text = document.getElementById('hint-text');
+            if (showHint) {
+                text.textContent = '경로 표시 중';
+                btn.disabled = true;
+            } else if (hintsRemaining > 0) {
+                text.textContent = `힌트 (${hintsRemaining}회)`;
+                btn.disabled = false;
+            } else {
+                text.textContent = '힌트 소진';
+                btn.disabled = true;
+            }
+        }
+
+        function useHint() {
+            if (gameEnded || hintsRemaining <= 0 || showHint) return;
+            hintsRemaining--;
+            showHint = true;
+            SFX.hint();
+            solutionPath = findShortestPath(player.x, player.y, goal.x, goal.y);
+            updateHintButton();
+
+            clearTimeout(hintTimeout);
+            hintTimeout = setTimeout(() => {
+                showHint = false;
+                updateHintButton();
+            }, 2500);
+        }
+
+        function updateStaminaUI() {
+            const pct = Math.round(stamina);
+            document.getElementById('stamina-text').textContent = `${pct}%`;
+            const bar = document.getElementById('stamina-bar');
+            bar.style.width = `${pct}%`;
+            bar.className = pct < 25
+                ? 'h-full bg-rose-500 transition-all duration-75'
+                : 'h-full bg-gradient-to-r from-cyan-500 to-sky-400 transition-all duration-75';
+        }
+
+        function resetCampaign() {
+            currentStage = 1;
+            totalScore = 0;
+            campaignTotalTime = 0;
+            clearedStages.clear();
+            initStage();
+        }
+
+        function advanceToNextStage() {
+            if (currentStage < MAX_STAGE) {
+                currentStage++;
+                initStage();
+            }
+        }
+
+        function getDesiredDirection() {
+            if (holdDirection) return holdDirection;
+            if (activeKeys.size === 0) return null;
+
+            const keys = Array.from(activeKeys);
+            for (let i = keys.length - 1; i >= 0; i--) {
+                const k = keys[i];
+                if (k === 'arrowup' || k === 'w') return [0, -1];
+                if (k === 'arrowdown' || k === 's') return [0, 1];
+                if (k === 'arrowleft' || k === 'a') return [-1, 0];
+                if (k === 'arrowright' || k === 'd') return [1, 0];
+            }
+            return null;
+        }
+
+        // 플레이어 한 칸 이동
+        function tryMovePlayer(dx, dy) {
+            if (gameEnded) return false;
+
+            const nx = player.x + dx;
+            const ny = player.y + dy;
+
+            if (nx >= 0 && nx < cols && ny >= 0 && ny < rows && grid[ny][nx] === ' ') {
+                gameStarted = true;
+                player.x = nx;
+                player.y = ny;
+                steps++;
+                visitedTrail.add(`${nx},${ny}`);
+
+                const dashingNow = isDashing && stamina > 2;
+                SFX.step(dashingNow);
+
+                // 아이템 획득 체크
+                const itemIdx = items.findIndex(it => it.x === nx && it.y === ny);
+                if (itemIdx !== -1) {
+                    const picked = items[itemIdx];
+                    items.splice(itemIdx, 1);
+                    if (picked.type === 'emp') {
+                        chaserStunTimer = 3.5;
+                        SFX.emp();
+                        shockwaves.push({
+                            x: nx * cellSize + cellSize / 2,
+                            y: ny * cellSize + cellSize / 2,
+                            radius: cellSize * 0.5,
+                            alpha: 1.0
+                        });
+                        totalScore += 50;
+                        document.getElementById('total-score-display').textContent = `${totalScore.toLocaleString()}점`;
+                    } else if (picked.type === 'battery') {
+                        stamina = 100;
+                        visionBoostTimer = 5.0;
+                        SFX.battery();
+                        updateStaminaUI();
+                        totalScore += 30;
+                        document.getElementById('total-score-display').textContent = `${totalScore.toLocaleString()}점`;
+                    }
+                }
+
+                if (showHint) {
+                    solutionPath = findShortestPath(player.x, player.y, goal.x, goal.y);
+                }
+
+                if (checkChaserCollision()) {
+                    handleGameOver();
+                    return true;
+                }
+
+                if (player.x === goal.x && player.y === goal.y) {
+                    handleVictory();
+                    return true;
+                }
+
+                return true;
+            }
+            return false;
+        }
+
+        // 추격자 AI 이동
+        function updateChasers() {
+            if (!chaserSpawned || chaserStunTimer > 0 || gameEnded) return;
+
+            for (const chaser of chasers) {
+                const path = findShortestPath(chaser.x, chaser.y, player.x, player.y);
+                if (path.length > 1) {
+                    const [nextX, nextY] = path[1];
+                    const occupied = chasers.some(other => other !== chaser && other.x === nextX && other.y === nextY);
+                    if (!occupied) {
+                        chaser.x = nextX;
+                        chaser.y = nextY;
+                    }
+                }
+            }
+
+            if (checkChaserCollision()) {
+                handleGameOver();
+            }
+        }
+
+        function checkChaserCollision() {
+            if (!chaserSpawned) return false;
+            return chasers.some(c => c.x === player.x && c.y === player.y);
+        }
+
+        // 메인 루프
+        function gameLoop(now) {
+            const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
+            lastFrameTime = now;
+
+            if (!gameEnded) {
+                if (gameStarted || chaserSpawned) {
+                    elapsedTime += dt;
+                    const totalSecs = Math.floor(elapsedTime);
+                    const mins = String(Math.floor(totalSecs / 60)).padStart(2, '0');
+                    const secs = String(totalSecs % 60).padStart(2, '0');
+                    document.getElementById('timer-display').textContent = `${mins}:${secs}`;
+                }
+
+                // 추격자 스폰 유예 카운트다운
+                if (!chaserSpawned) {
+                    chaserGraceTimer -= dt;
+                    const statusEl = document.getElementById('chaser-status-text');
+                    const toastEl = document.getElementById('spawn-toast');
+                    if (chaserGraceTimer > 0) {
+                        statusEl.textContent = `출현 ${chaserGraceTimer.toFixed(1)}초`;
+                        toastEl.textContent = `⚠️ 추격자 가동까지 ${chaserGraceTimer.toFixed(1)}초!`;
+                    } else {
+                        spawnChasers();
+                    }
+                }
+
+                if (chaserStunTimer > 0) {
+                    chaserStunTimer = Math.max(0, chaserStunTimer - dt);
+                }
+
+                if (visionBoostTimer > 0) {
+                    visionBoostTimer = Math.max(0, visionBoostTimer - dt);
+                }
+
+                // 스태미나 계산
+                const dir = getDesiredDirection();
+                if (isDashing && dir && stamina > 0) {
+                    stamina = Math.max(0, stamina - dt * 36);
+                    if (stamina === 0) isDashing = false;
+                } else {
+                    stamina = Math.min(100, stamina + dt * 19);
+                }
+                updateStaminaUI();
+
+                // 플레이어 이동 처리
+                playerMoveCooldown -= dt;
+                if (dir && playerMoveCooldown <= 0) {
+                    const moveSpeed = (isDashing && stamina > 2) ? 0.065 : 0.115;
+                    const moved = tryMovePlayer(dir[0], dir[1]);
+                    playerMoveCooldown = moved ? moveSpeed : 0.04;
+                }
+
+                // 추격자 이동 처리
+                if (chaserSpawned && chaserStunTimer <= 0) {
+                    const config = STAGE_CONFIGS[currentStage];
+                    chaserMoveCooldown -= dt;
+                    if (chaserMoveCooldown <= 0) {
+                        updateChasers();
+                        chaserMoveCooldown = config.chaserInterval;
+                    }
+                }
+
+                updateDangerIndicators(dt);
+            }
+
+            // EMP 파동 애니메이션 갱신
+            for (let i = shockwaves.length - 1; i >= 0; i--) {
+                shockwaves[i].radius += dt * cellSize * 18;
+                shockwaves[i].alpha -= dt * 1.6;
+                if (shockwaves[i].alpha <= 0) shockwaves.splice(i, 1);
+            }
+
+            drawMaze();
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        function updateDangerIndicators(dt) {
+            const statusEl = document.getElementById('chaser-status-text');
+            const dangerOverlay = document.getElementById('danger-overlay');
+
+            if (!chaserSpawned) {
+                dangerOverlay.style.opacity = '0';
+                return;
+            }
+
+            if (chaserStunTimer > 0) {
+                statusEl.textContent = `❄️ 기절 ${chaserStunTimer.toFixed(1)}초`;
+                statusEl.className = 'text-xs sm:text-sm font-extrabold text-cyan-300 tabular-nums';
+                dangerOverlay.style.opacity = '0';
+                return;
+            }
+
+            let minDist = Infinity;
+            for (const c of chasers) {
+                const d = Math.abs(c.x - player.x) + Math.abs(c.y - player.y);
+                if (d < minDist) minDist = d;
+            }
+
+            if (minDist <= 5) {
+                statusEl.textContent = `🚨 초근접 (${minDist}칸)`;
+                statusEl.className = 'text-xs sm:text-sm font-black text-rose-500 animate-pulse tabular-nums';
+                dangerOverlay.style.opacity = '1';
+
+                heartbeatCooldown -= dt;
+                if (heartbeatCooldown <= 0) {
+                    SFX.heartbeat();
+                    heartbeatCooldown = 0.48;
+                }
+            } else if (minDist <= 10) {
+                statusEl.textContent = `⚠️ 접근 중 (${minDist}칸)`;
+                statusEl.className = 'text-xs sm:text-sm font-extrabold text-orange-400 tabular-nums';
+                dangerOverlay.style.opacity = '0.45';
+            } else {
+                statusEl.textContent = `추적 중 (${minDist}칸)`;
+                statusEl.className = 'text-xs sm:text-sm font-bold text-rose-300 tabular-nums';
+                dangerOverlay.style.opacity = '0';
+            }
+        }
+
+        // 캔버스 렌더링
+        function drawMaze() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 1. 기본 바닥
+            ctx.fillStyle = '#090d16';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 2. 지나온 발자국
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.11)';
+            visitedTrail.forEach(pos => {
+                const [vx, vy] = pos.split(',').map(Number);
+                ctx.fillRect(vx * cellSize, vy * cellSize, cellSize, cellSize);
+            });
+
+            // 3. 힌트 경로
+            if (showHint && solutionPath.length > 0) {
+                ctx.strokeStyle = 'rgba(251, 191, 36, 0.88)';
+                ctx.lineWidth = Math.max(2.5, cellSize * 0.28);
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.beginPath();
+                solutionPath.forEach(([px, py], idx) => {
+                    const cx = px * cellSize + cellSize / 2;
+                    const cy = py * cellSize + cellSize / 2;
+                    if (idx === 0) ctx.moveTo(cx, cy);
+                    else ctx.lineTo(cx, cy);
+                });
+                ctx.stroke();
+            }
+
+            // 4. 벽('#')
+            for (let y = 0; y < rows; y++) {
+                for (let x = 0; x < cols; x++) {
+                    if (grid[y][x] === '#') {
+                        ctx.fillStyle = '#1e293b';
+                        ctx.fillRect(x * cellSize, y * cellSize, cellSize + 0.5, cellSize + 0.5);
+
+                        ctx.fillStyle = '#334155';
+                        ctx.fillRect(x * cellSize, y * cellSize, cellSize, Math.max(1.2, cellSize * 0.14));
+                    }
+                }
+            }
+
+            // 5. 전략 아이템 (EMP 트랩, 배터리)
+            for (const item of items) {
+                const ix = item.x * cellSize + cellSize / 2;
+                const iy = item.y * cellSize + cellSize / 2;
+                const r = Math.max(3, cellSize * 0.3);
+
+                if (item.type === 'emp') {
+                    ctx.fillStyle = '#22d3ee';
+                    ctx.shadowColor = '#22d3ee';
+                    ctx.shadowBlur = 8;
+                    ctx.beginPath();
+                    ctx.moveTo(ix, iy - r);
+                    ctx.lineTo(ix + r, iy);
+                    ctx.lineTo(ix, iy + r);
+                    ctx.lineTo(ix - r, iy);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+                } else {
+                    ctx.fillStyle = '#facc15';
+                    ctx.shadowColor = '#facc15';
+                    ctx.shadowBlur = 8;
+                    ctx.fillRect(ix - r * 0.75, iy - r * 0.75, r * 1.5, r * 1.5);
+                    ctx.shadowBlur = 0;
+                }
+            }
+
+            // 6. 탈출구
+            const gx = goal.x * cellSize;
+            const gy = goal.y * cellSize;
+            const pad = Math.max(1.5, cellSize * 0.14);
+            ctx.fillStyle = '#10b981';
+            ctx.shadowColor = '#10b981';
+            ctx.shadowBlur = 12;
+            ctx.beginPath();
+            ctx.roundRect(gx + pad, gy + pad, cellSize - pad * 2, cellSize - pad * 2, 3);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // 7. 어둠(시야 제한) 모드 오버레이 (Stage 3 ~ 5)
+            if (isFogMode && !showHint && !gameEnded) {
+                const pxCenter = player.x * cellSize + cellSize / 2;
+                const pyCenter = player.y * cellSize + cellSize / 2;
+                const activeRadius = (visionBoostTimer > 0 ? baseVisionRadius + 3.5 : baseVisionRadius) * cellSize;
+
+                const fogGrad = ctx.createRadialGradient(
+                    pxCenter, pyCenter, activeRadius * 0.28,
+                    pxCenter, pyCenter, activeRadius
+                );
+                fogGrad.addColorStop(0, 'rgba(2, 6, 23, 0)');
+                fogGrad.addColorStop(0.75, 'rgba(2, 6, 23, 0.91)');
+                fogGrad.addColorStop(1, 'rgba(2, 6, 23, 0.99)');
+
+                ctx.fillStyle = fogGrad;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                // 출구 유도 불빛
+                const gxCenter = gx + cellSize / 2;
+                const gyCenter = gy + cellSize / 2;
+                const exitBeacon = ctx.createRadialGradient(gxCenter, gyCenter, 1, gxCenter, gyCenter, cellSize * 1.4);
+                exitBeacon.addColorStop(0, 'rgba(16, 185, 129, 0.8)');
+                exitBeacon.addColorStop(1, 'rgba(16, 185, 129, 0)');
+                ctx.fillStyle = exitBeacon;
+                ctx.beginPath();
+                ctx.arc(gxCenter, gyCenter, cellSize * 1.4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 8. EMP 파동 효과
+            for (const sw of shockwaves) {
+                ctx.strokeStyle = `rgba(34, 211, 238, ${sw.alpha})`;
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // 9. 추격자(Chasers) 렌더링
+            if (chaserSpawned) {
+                for (const c of chasers) {
+                    const cx = c.x * cellSize + cellSize / 2;
+                    const cy = c.y * cellSize + cellSize / 2;
+                    const cr = Math.max(4, cellSize * 0.38);
+
+                    const stunned = chaserStunTimer > 0;
+                    ctx.fillStyle = stunned ? '#38bdf8' : '#ef4444';
+                    ctx.shadowColor = stunned ? '#38bdf8' : '#ef4444';
+                    ctx.shadowBlur = 14;
+
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, cr, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+
+                    ctx.fillStyle = stunned ? '#e0f2fe' : '#fef08a';
+                    const eyeOffset = cr * 0.32;
+                    const eyeSize = Math.max(1.2, cr * 0.22);
+                    ctx.beginPath();
+                    ctx.arc(cx - eyeOffset, cy - cr * 0.1, eyeSize, 0, Math.PI * 2);
+                    ctx.arc(cx + eyeOffset, cy - cr * 0.1, eyeSize, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            // 10. 플레이어 렌더링
+            const px = player.x * cellSize + cellSize / 2;
+            const py = player.y * cellSize + cellSize / 2;
+            const pr = Math.max(3.5, cellSize * 0.35);
+
+            ctx.fillStyle = (isDashing && stamina > 2) ? '#22d3ee' : '#38bdf8';
+            ctx.shadowColor = (isDashing && stamina > 2) ? '#22d3ee' : '#38bdf8';
+            ctx.shadowBlur = 12;
+            ctx.beginPath();
+            ctx.arc(px, py, pr, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(px - pr * 0.22, py - pr * 0.2, pr * 0.24, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // 스테이지 클리어 처리
+        function handleVictory() {
+            gameEnded = true;
+            isDashing = false;
+            holdDirection = null;
+            activeKeys.clear();
+            document.getElementById('danger-overlay').style.opacity = '0';
+            SFX.victory();
+
+            clearedStages.add(currentStage);
+            updateStagePills();
+
+            const totalSecs = Math.floor(elapsedTime);
+            campaignTotalTime += totalSecs;
+
+            const baseScore = currentStage * 250;
+            const timeBonus = Math.max(0, (currentStage * 75 - totalSecs) * 4);
+            const hintBonus = hintsRemaining * 60;
+            const earnedScore = baseScore + timeBonus + hintBonus;
+            totalScore += earnedScore;
+            document.getElementById('total-score-display').textContent = `${totalScore.toLocaleString()}점`;
+
+            // Stage 5 최종 스테이지 클리어 시 엔딩 모달 호출
+            if (currentStage >= MAX_STAGE) {
+                const tMins = String(Math.floor(campaignTotalTime / 60)).padStart(2, '0');
+                const tSecs = String(campaignTotalTime % 60).padStart(2, '0');
+                document.getElementById('ending-total-score').textContent = `${totalScore.toLocaleString()}점`;
+                document.getElementById('ending-total-time').textContent = `${tMins}:${tSecs}`;
+
+                setTimeout(() => {
+                    const modal = document.getElementById('campaign-complete-modal');
+                    modal.classList.remove('hidden');
+                    modal.classList.add('flex');
+                }, 180);
+                return;
+            }
+
+            // Stage 1 ~ 4 클리어 시 다음 단계 안내 모달
+            const nextStage = currentStage + 1;
+            const nextConfig = STAGE_CONFIGS[nextStage];
+            const mins = String(Math.floor(totalSecs / 60)).padStart(2, '0');
+            const secs = String(totalSecs % 60).padStart(2, '0');
+
+            document.getElementById('clear-stage-label').textContent = `STAGE ${currentStage} / ${MAX_STAGE} CLEAR!`;
+            document.getElementById('final-time').textContent = `${mins}:${secs}`;
+            document.getElementById('final-steps').textContent = `${steps}칸`;
+            document.getElementById('stage-bonus-score').textContent = `+${earnedScore}점`;
+
+            let nextInfo = `다음 STAGE ${nextStage} (${nextConfig.title}): ${nextConfig.w}×${nextConfig.h} · 추격자 ${nextConfig.chaserCount}기`;
+            if (nextStage === 3) nextInfo += ' + 🔦 어둠 모드 시작!';
+            if (nextStage === 5) nextInfo += ' + 🔥 최종 보스 스테이지!';
+
+            document.getElementById('next-stage-preview').textContent = nextInfo;
+            document.getElementById('btn-next-stage').textContent = `STAGE ${nextStage} 도전하기 (Enter) 🚀`;
+
+            setTimeout(() => {
+                const modal = document.getElementById('victory-modal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }, 150);
+        }
+
+        // 게임 오버 처리
+        function handleGameOver() {
+            gameEnded = true;
+            isDashing = false;
+            holdDirection = null;
+            activeKeys.clear();
+            document.getElementById('danger-overlay').style.opacity = '0';
+            SFX.gameover();
+
+            document.getElementById('fail-stage-label').textContent = `CAUGHT AT STAGE ${currentStage} / ${MAX_STAGE}`;
+            document.getElementById('fail-stage-val').textContent = `STAGE ${currentStage} / ${MAX_STAGE}`;
+            document.getElementById('fail-score-val').textContent = `${totalScore.toLocaleString()}점`;
+
+            setTimeout(() => {
+                const modal = document.getElementById('gameover-modal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }, 150);
+        }
+
+        // 터치/버튼 입력
+        function startHoldMove(dx, dy) {
+            ensureAudio();
+            holdDirection = [dx, dy];
+            if (playerMoveCooldown <= 0) {
+                tryMovePlayer(dx, dy);
+                playerMoveCooldown = 0.115;
+            }
+        }
+
+        function stopHoldMove() {
+            holdDirection = null;
+        }
+
+        function setDash(active) {
+            ensureAudio();
+            isDashing = active;
+        }
+
+        // 키보드 이벤트
+        window.addEventListener('keydown', (e) => {
+            ensureAudio();
+            const key = e.key.toLowerCase();
+
+            if (gameEnded && (key === 'enter' || key === ' ')) {
+                e.preventDefault();
+                const victoryVisible = !document.getElementById('victory-modal').classList.contains('hidden');
+                const endingVisible = !document.getElementById('campaign-complete-modal').classList.contains('hidden');
+                if (endingVisible) {
+                    resetCampaign();
+                } else if (victoryVisible) {
+                    advanceToNextStage();
+                } else {
+                    initStage();
+                }
+                return;
+            }
+
+            if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
+                e.preventDefault();
+            }
+
+            if (key === 'shift') {
+                isDashing = true;
+            }
+
+            if (['arrowup', 'w', 'arrowdown', 's', 'arrowleft', 'a', 'arrowright', 'd'].includes(key)) {
+                activeKeys.add(key);
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            const key = e.key.toLowerCase();
+            if (key === 'shift') {
+                isDashing = false;
+            }
+            activeKeys.delete(key);
+        });
+
+        window.addEventListener('blur', () => {
+            activeKeys.clear();
+            holdDirection = null;
+            isDashing = false;
+        });
+
+        // 캔버스 스와이프 제스처
+        let touchStartX = 0;
+        let touchStartY = 0;
+
+        canvas.addEventListener('touchstart', (e) => {
+            ensureAudio();
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+        }, { passive: true });
+
+        canvas.addEventListener('touchend', (e) => {
+            if (!touchStartX || !touchStartY) return;
+            const dx = e.changedTouches[0].clientX - touchStartX;
+            const dy = e.changedTouches[0].clientY - touchStartY;
+
+            if (Math.abs(dx) > 18 || Math.abs(dy) > 18) {
+                if (Math.abs(dx) > Math.abs(dy)) {
+                    tryMovePlayer(dx > 0 ? 1 : -1, 0);
+                } else {
+                    tryMovePlayer(0, dy > 0 ? 1 : -1);
+                }
+            }
+            touchStartX = 0;
+            touchStartY = 0;
+        }, { passive: true });
+
+        window.addEventListener('resize', resizeCanvas);
+        window.onload = initStage;
+    </script>
+</body>
+</html>

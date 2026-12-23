@@ -1,0 +1,1878 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>터보 서킷: 아케이드 레이싱</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;600;700;900&family=Orbitron:wght@600;800;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #090d16;
+            color: #f8fafc;
+            font-family: 'Noto Sans KR', sans-serif;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .font-racing {
+            font-family: 'Orbitron', sans-serif;
+        }
+        .font-title {
+            font-family: 'Black Han Sans', sans-serif;
+        }
+        #game-wrapper {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(circle at center, #131b2e 0%, #070a11 100%);
+        }
+        #canvas-container {
+            position: relative;
+            box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.85), 0 0 0 2px rgba(56, 189, 248, 0.25);
+            border-radius: 14px;
+            overflow: hidden;
+            background: #14532d;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* Custom glassmorphism & arcade button styling */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.86);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+        }
+        .btn-arcade {
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+        .btn-arcade:hover {
+            transform: translateY(-2px);
+            filter: brightness(1.1);
+        }
+        .btn-arcade:active {
+            transform: translateY(1px);
+        }
+        .color-swatch {
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .color-swatch.selected {
+            transform: scale(1.18);
+            box-shadow: 0 0 0 3px #ffffff, 0 0 15px rgba(255, 255, 255, 0.6);
+        }
+        @keyframes pulseFast {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.65; transform: scale(1.05); }
+        }
+        .animate-warning {
+            animation: pulseFast 0.6s infinite ease-in-out;
+        }
+        @keyframes nitroGlow {
+            0%, 100% { box-shadow: 0 0 10px rgba(56, 189, 248, 0.8), 0 0 20px rgba(34, 211, 238, 0.5); }
+            50% { box-shadow: 0 0 16px rgba(255, 255, 255, 0.95), 0 0 28px rgba(56, 189, 248, 0.9); }
+        }
+        .nitro-active-glow {
+            animation: nitroGlow 0.25s infinite ease-in-out;
+        }
+        @keyframes nitroEmptyFlash {
+            0%, 100% { border-color: rgba(244, 63, 94, 0.95); box-shadow: 0 0 12px rgba(244, 63, 94, 0.8); }
+            50% { border-color: rgba(255, 255, 255, 0.9); box-shadow: 0 0 4px rgba(244, 63, 94, 0.3); }
+        }
+        .nitro-locked-flash {
+            animation: nitroEmptyFlash 0.22s infinite ease-in-out;
+        }
+        /* Scrollbar for leaderboard */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.4);
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-wrapper">
+        <div id="canvas-container">
+            <canvas id="gameCanvas" width="1280" height="720"></canvas>
+
+            <!-- Top HUD Overlay (Visible during gameplay) -->
+            <div id="hud-overlay" class="hidden absolute inset-0 pointer-events-none flex flex-col justify-between p-3 sm:p-4">
+                <!-- Top Bar -->
+                <div class="flex items-start justify-between gap-2">
+                    <!-- Player 1 Status Card -->
+                    <div class="glass-panel rounded-xl px-3.5 py-2.5 flex items-center gap-4 border-l-4 border-sky-400">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span id="hud-p1-badge" class="text-xs font-bold px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/30">1P</span>
+                                <span id="hud-p1-name" class="text-xs font-semibold text-slate-300 truncate max-w-[90px]">드라이버 1</span>
+                            </div>
+                            <div class="flex items-baseline gap-2 mt-0.5">
+                                <span class="text-xs text-slate-400 font-bold">LAP</span>
+                                <span id="hud-p1-lap" class="font-racing text-xl sm:text-2xl font-black text-white">1/3</span>
+                            </div>
+                        </div>
+                        <div class="h-9 w-[1px] bg-slate-700/80"></div>
+                        <div>
+                            <div class="text-[11px] text-slate-400 font-semibold">현재 랩타임</div>
+                            <div id="hud-p1-time" class="font-racing text-sm sm:text-base font-bold text-amber-300">00:00.00</div>
+                            <div class="text-[10px] text-slate-400">최고: <span id="hud-p1-best" class="font-racing text-emerald-400">--:--.--</span></div>
+                        </div>
+                        <div class="h-9 w-[1px] bg-slate-700/80 hidden sm:block"></div>
+                        <div class="hidden sm:block min-w-[115px]">
+                            <div class="flex justify-between items-center text-[11px] font-bold mb-1">
+                                <span id="hud-p1-nitro-label" class="text-cyan-300">NITRO <span id="hud-p1-nitro-pct" class="font-racing text-white">100%</span></span>
+                                <span id="hud-p1-speed" class="font-racing text-slate-300 text-[10px]">0 km/h</span>
+                            </div>
+                            <div id="hud-p1-nitro-box" class="w-full h-3 bg-slate-800 rounded-full overflow-hidden border border-slate-600/80 p-[1.5px] transition-all">
+                                <div id="hud-p1-nitro" class="h-full bg-gradient-to-r from-sky-400 via-cyan-300 to-white rounded-full transition-all duration-75" style="width: 100%;"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Center Timer & Controls -->
+                    <div class="flex flex-col items-center gap-1.5">
+                        <div class="glass-panel rounded-xl px-4 py-1.5 text-center">
+                            <div id="hud-mode-label" class="text-[10px] font-bold tracking-wider uppercase text-sky-400">타임어택 모드</div>
+                            <div id="hud-total-time" class="font-racing text-lg sm:text-2xl font-black text-white tracking-wider">00:00.00</div>
+                        </div>
+                        <!-- Quick Action Buttons -->
+                        <div class="pointer-events-auto flex items-center gap-1.5">
+                            <button id="btn-mute" title="음소거 전환" class="glass-panel hover:bg-slate-800 text-slate-200 px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition">
+                                <span id="mute-icon">🔊</span>
+                            </button>
+                            <button id="btn-restart-hud" title="다시 시작 (R)" class="glass-panel hover:bg-slate-800 text-amber-300 px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition">
+                                ↻ 재시작
+                            </button>
+                            <button id="btn-menu-hud" title="메인 메뉴" class="glass-panel hover:bg-slate-800 text-rose-300 px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition">
+                                ☰ 메뉴
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Player 2 Status Card (2P Mode) OR Mini Target Record (1P Mode) -->
+                    <div id="hud-right-1p" class="glass-panel rounded-xl px-3.5 py-2.5 border-r-4 border-amber-400 text-right hidden md:block">
+                        <div class="text-[11px] text-amber-300 font-bold">🏆 트랙 최고 기록</div>
+                        <div id="hud-track-record" class="font-racing text-base font-black text-white mt-0.5">--:--.--</div>
+                        <div id="hud-track-holder" class="text-[11px] text-slate-400">기록 없음</div>
+                    </div>
+
+                    <div id="hud-right-2p" class="hidden glass-panel rounded-xl px-3.5 py-2.5 flex items-center gap-4 border-r-4 border-rose-500">
+                        <div class="hidden sm:block min-w-[115px]">
+                            <div class="flex justify-between items-center text-[11px] font-bold mb-1">
+                                <span id="hud-p2-speed" class="font-racing text-slate-300 text-[10px]">0 km/h</span>
+                                <span id="hud-p2-nitro-label" class="text-rose-400"><span id="hud-p2-nitro-pct" class="font-racing text-white">100%</span> NITRO</span>
+                            </div>
+                            <div id="hud-p2-nitro-box" class="w-full h-3 bg-slate-800 rounded-full overflow-hidden border border-slate-600/80 p-[1.5px] transition-all">
+                                <div id="hud-p2-nitro" class="h-full bg-gradient-to-r from-amber-400 via-rose-400 to-white rounded-full transition-all duration-75" style="width: 100%;"></div>
+                            </div>
+                        </div>
+                        <div class="h-9 w-[1px] bg-slate-700/80 hidden sm:block"></div>
+                        <div class="text-right">
+                            <div class="text-[11px] text-slate-400 font-semibold">현재 랩타임</div>
+                            <div id="hud-p2-time" class="font-racing text-sm sm:text-base font-bold text-amber-300">00:00.00</div>
+                            <div class="text-[10px] text-slate-400">최고: <span id="hud-p2-best" class="font-racing text-emerald-400">--:--.--</span></div>
+                        </div>
+                        <div class="h-9 w-[1px] bg-slate-700/80"></div>
+                        <div class="text-right">
+                            <div class="flex items-center justify-end gap-2">
+                                <span class="text-xs font-semibold text-slate-300">드라이버 2</span>
+                                <span class="text-xs font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-400/30">2P</span>
+                            </div>
+                            <div class="flex items-baseline justify-end gap-2 mt-0.5">
+                                <span class="text-xs text-slate-400 font-bold">LAP</span>
+                                <span id="hud-p2-lap" class="font-racing text-xl sm:text-2xl font-black text-white">1/3</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Center Countdown / Wrong Way Alerts -->
+                <div class="flex flex-col items-center justify-center my-auto gap-3">
+                    <div id="countdown-banner" class="hidden font-racing text-7xl sm:text-8xl font-black text-white drop-shadow-[0_6px_24px_rgba(56,189,248,0.85)] tracking-tight">
+                        3
+                    </div>
+                    <div id="wrong-way-p1" class="hidden animate-warning bg-rose-600/90 border-2 border-white text-white px-5 py-2 rounded-full font-black text-base sm:text-lg shadow-lg">
+                        ⚠️ 1P 역주행 주의! 반대 방향으로 회전하세요
+                    </div>
+                    <div id="wrong-way-p2" class="hidden animate-warning bg-amber-600/90 border-2 border-white text-white px-5 py-2 rounded-full font-black text-base sm:text-lg shadow-lg">
+                        ⚠️ 2P 역주행 주의! 반대 방향으로 회전하세요
+                    </div>
+                </div>
+
+                <!-- Bottom Subtle Key Reminder -->
+                <div class="flex justify-between items-end text-[11px] text-slate-300/80 font-medium">
+                    <div class="glass-panel px-3 py-1 rounded-lg">
+                        <span class="text-sky-400 font-bold">1P 조작:</span> W A S D 이동 · <span class="text-cyan-300 font-bold">Space / Shift</span> 니트로
+                    </div>
+                    <div id="hud-p2-hint" class="hidden glass-panel px-3 py-1 rounded-lg">
+                        <span class="text-rose-400 font-bold">2P 조작:</span> 방향키 (↑↓←→) 이동 · <span class="text-amber-300 font-bold">Enter / /</span> 니트로
+                    </div>
+                </div>
+            </div>
+
+            <!-- Main Menu Modal -->
+            <div id="menu-modal" class="absolute inset-0 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 z-20">
+                <div class="glass-panel rounded-2xl max-w-4xl w-full p-5 sm:p-7 border border-slate-700/70 grid grid-cols-1 lg:grid-cols-12 gap-6 max-h-full overflow-y-auto">
+                    <!-- Left Column: Title, Mode Select, Car Customization -->
+                    <div class="lg:col-span-7 flex flex-col justify-between space-y-5">
+                        <div>
+                            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-300 text-xs font-bold mb-2">
+                                <span>🏁</span> GRAND PRIX ARCADE EDITION
+                            </div>
+                            <h1 class="font-title text-3xl sm:text-5xl text-transparent bg-clip-text bg-gradient-to-r from-sky-400 via-white to-amber-300 tracking-wide">
+                                터보 서킷 레이싱
+                            </h1>
+                            <p class="text-slate-400 text-xs sm:text-sm mt-1">
+                                3바퀴 서킷을 완주해 최고 기록을 경신하거나, 친구와 한 키보드로 승부를 겨루세요!
+                            </p>
+                        </div>
+
+                        <!-- Mode Selection Cards -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <button id="select-mode-1p" class="mode-card text-left p-4 rounded-xl border-2 border-sky-400 bg-sky-500/15 cursor-pointer transition">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-2xl">⏱️</span>
+                                    <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-sky-400 text-slate-950">선택됨</span>
+                                </div>
+                                <div class="font-bold text-base sm:text-lg text-white mt-2">1인 타임어택</div>
+                                <div class="text-xs text-slate-300 mt-1">3랩 완주 기록 측정 및 명예의 전당 랭킹 등록</div>
+                            </button>
+
+                            <button id="select-mode-2p" class="mode-card text-left p-4 rounded-xl border-2 border-slate-700 bg-slate-800/50 hover:border-rose-400/60 cursor-pointer transition">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-2xl">🏎️🆚🏎️</span>
+                                    <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-700 text-slate-300">로컬 2인</span>
+                                </div>
+                                <div class="font-bold text-base sm:text-lg text-white mt-2">2인 로컬 대전</div>
+                                <div class="text-xs text-slate-300 mt-1">1P (WASD) vs 2P (방향키) 실시간 서킷 결승 대결</div>
+                            </button>
+                        </div>
+
+                        <!-- Driver & Car Customization -->
+                        <div class="bg-slate-900/80 rounded-xl p-4 border border-slate-800 space-y-3">
+                            <!-- P1 Setup -->
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div class="flex items-center gap-2.5">
+                                    <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/30 text-xs font-bold">1P</span>
+                                    <input id="input-p1-name" type="text" maxlength="10" value="레이서 1" placeholder="닉네임 입력"
+                                        class="bg-slate-800 border border-slate-700 focus:border-sky-400 rounded-lg px-2.5 py-1 text-sm text-white outline-none w-32 sm:w-36 font-semibold" />
+                                </div>
+                                <div class="flex items-center gap-2" id="p1-color-picker">
+                                    <span class="text-xs text-slate-400 mr-1">차량 색상:</span>
+                                    <button data-color="#0ea5e9" class="color-swatch selected w-6 h-6 rounded-full bg-sky-500 cursor-pointer" title="스카이 블루"></button>
+                                    <button data-color="#10b981" class="color-swatch w-6 h-6 rounded-full bg-emerald-500 cursor-pointer" title="에메랄드 그린"></button>
+                                    <button data-color="#f59e0b" class="color-swatch w-6 h-6 rounded-full bg-amber-500 cursor-pointer" title="썬더 옐로우"></button>
+                                    <button data-color="#a855f7" class="color-swatch w-6 h-6 rounded-full bg-purple-500 cursor-pointer" title="네온 퍼플"></button>
+                                    <button data-color="#f8fafc" class="color-swatch w-6 h-6 rounded-full bg-slate-100 cursor-pointer" title="퓨어 화이트"></button>
+                                </div>
+                            </div>
+
+                            <!-- P2 Setup (Shown in 2P mode) -->
+                            <div id="p2-setup-row" class="hidden pt-3 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div class="flex items-center gap-2.5">
+                                    <span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-400/30 text-xs font-bold">2P</span>
+                                    <input id="input-p2-name" type="text" maxlength="10" value="레이서 2" placeholder="2P 닉네임"
+                                        class="bg-slate-800 border border-slate-700 focus:border-rose-400 rounded-lg px-2.5 py-1 text-sm text-white outline-none w-32 sm:w-36 font-semibold" />
+                                </div>
+                                <div class="flex items-center gap-2" id="p2-color-picker">
+                                    <span class="text-xs text-slate-400 mr-1">차량 색상:</span>
+                                    <button data-color="#f43f5e" class="color-swatch selected w-6 h-6 rounded-full bg-rose-500 cursor-pointer" title="크림슨 레드"></button>
+                                    <button data-color="#f97316" class="color-swatch w-6 h-6 rounded-full bg-orange-500 cursor-pointer" title="블레이즈 오렌지"></button>
+                                    <button data-color="#14b8a6" class="color-swatch w-6 h-6 rounded-full bg-teal-500 cursor-pointer" title="민트 틸"></button>
+                                    <button data-color="#ec4899" class="color-swatch w-6 h-6 rounded-full bg-pink-500 cursor-pointer" title="핫 핑크"></button>
+                                    <button data-color="#6366f1" class="color-swatch w-6 h-6 rounded-full bg-indigo-500 cursor-pointer" title="코발트 인디고"></button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Controls Info Box -->
+                        <div class="grid grid-cols-2 gap-2.5 text-xs bg-slate-900/60 p-3 rounded-xl border border-slate-800/80">
+                            <div>
+                                <div class="font-bold text-sky-400 mb-1">🎮 1P 컨트롤 (기본)</div>
+                                <div class="text-slate-300">이동: <kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600 font-mono">W A S D</kbd></div>
+                                <div class="text-slate-300 mt-1">니트로: <kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600 font-mono">Space</kbd> / <kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600 font-mono">Shift</kbd></div>
+                            </div>
+                            <div>
+                                <div class="font-bold text-rose-400 mb-1">🎮 2P 컨트롤 (대전 시)</div>
+                                <div class="text-slate-300">이동: <kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600 font-mono">↑ ← ↓ →</kbd></div>
+                                <div class="text-slate-300 mt-1">니트로: <kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600 font-mono">Enter</kbd> / <kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600 font-mono">/</kbd></div>
+                            </div>
+                        </div>
+
+                        <button id="btn-start-game" class="btn-arcade w-full py-3.5 rounded-xl bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-600 text-white font-black text-lg tracking-wider shadow-lg shadow-sky-500/30 cursor-pointer">
+                            🏁 레이스 출발하기!
+                        </button>
+                    </div>
+
+                    <!-- Right Column: Time Trial Leaderboard -->
+                    <div class="lg:col-span-5 bg-slate-900/90 rounded-xl p-4 border border-slate-800 flex flex-col justify-between">
+                        <div>
+                            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-xl">🏆</span>
+                                    <h2 class="font-bold text-base text-amber-300">타임어택 TOP 5 기록</h2>
+                                </div>
+                                <button id="btn-reset-records" class="text-[11px] text-slate-400 hover:text-rose-400 underline cursor-pointer">
+                                    기록 초기화
+                                </button>
+                            </div>
+
+                            <div id="leaderboard-list" class="mt-3 space-y-2">
+                                <!-- Populated via JS -->
+                            </div>
+                        </div>
+
+                        <div class="mt-4 pt-3 border-t border-slate-800/80 text-[11px] text-slate-400 leading-relaxed">
+                            💡 <strong class="text-slate-300">부스터 충전 팁:</strong> 니트로는 0%가 되면 <span class="text-rose-400 font-semibold">15% 이상 재충전</span>될 때까지 잠깁니다. 트랙 위의 <span class="text-emerald-400 font-semibold">네온 충전 패드(+40%)</span>를 밟거나 코너에서 <span class="text-sky-400 font-semibold">드리프트</span>를 구사해 게이지를 빠르게 채우세요!
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Post-Race Results Modal -->
+            <div id="result-modal" class="hidden absolute inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 z-30">
+                <div class="glass-panel rounded-2xl max-w-lg w-full p-6 border border-slate-700 text-center space-y-5">
+                    <div id="result-trophy" class="text-5xl">🏆</div>
+                    <div>
+                        <div id="result-subtitle" class="text-xs font-bold tracking-widest uppercase text-sky-400">RACE FINISHED</div>
+                        <h2 id="result-title" class="font-title text-3xl sm:text-4xl text-white mt-1">완주 성공!</h2>
+                    </div>
+
+                    <!-- Stats Box -->
+                    <div id="result-stats-box" class="bg-slate-900/90 rounded-xl p-4 border border-slate-800 space-y-2.5 text-sm">
+                        <!-- Dynamically filled -->
+                    </div>
+
+                    <div id="new-record-badge" class="hidden py-2 px-4 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-300 font-bold text-sm">
+                        🎉 신기록 달성! 명예의 전당에 등록되었습니다!
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3 pt-2">
+                        <button id="btn-play-again" class="btn-arcade py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-base shadow-lg shadow-emerald-500/25 cursor-pointer">
+                            ↻ 다시 하기
+                        </button>
+                        <button id="btn-back-menu" class="btn-arcade py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-base cursor-pointer">
+                            ☰ 메뉴로
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * TURBO CIRCUIT: ARCADE RACING ENGINE (Complete Single-File Implementation)
+         * ============================================================================
+         */
+
+        // --- 1. AUDIO SYNTHESIZER (Web Audio API - Zero External Assets) ---
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+                this.engineOsc1 = null;
+                this.engineGain1 = null;
+                this.engineOsc2 = null;
+                this.engineGain2 = null;
+                this.initialized = false;
+            }
+
+            init() {
+                if (this.initialized) {
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume();
+                    }
+                    return;
+                }
+                try {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+
+                    // Continuous dual-oscillator engine hum
+                    this.engineOsc1 = this.ctx.createOscillator();
+                    this.engineGain1 = this.ctx.createGain();
+                    this.engineOsc1.type = 'sawtooth';
+                    this.engineOsc1.frequency.value = 55;
+                    this.engineGain1.gain.value = 0;
+
+                    // Lowpass filter to warm up the engine sound
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = 'lowpass';
+                    filter.frequency.value = 260;
+
+                    this.engineOsc1.connect(filter);
+                    filter.connect(this.engineGain1);
+                    this.engineGain1.connect(this.ctx.destination);
+                    this.engineOsc1.start();
+
+                    this.initialized = true;
+                } catch (e) {
+                    console.warn('Web Audio API unavailable:', e);
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                if (this.muted && this.engineGain1 && this.ctx) {
+                    this.engineGain1.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+                }
+                return this.muted;
+            }
+
+            updateEngine(maxSpeedRatio, isNitro, isRacing) {
+                if (!this.initialized || !this.ctx || !this.engineGain1) return;
+                if (this.muted || !isRacing) {
+                    this.engineGain1.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
+                    return;
+                }
+                const baseFreq = 52 + maxSpeedRatio * 115 + (isNitro ? 35 : 0);
+                const targetGain = 0.035 + maxSpeedRatio * 0.04;
+                this.engineOsc1.frequency.setTargetAtTime(baseFreq, this.ctx.currentTime, 0.06);
+                this.engineGain1.gain.setTargetAtTime(targetGain, this.ctx.currentTime, 0.08);
+            }
+
+            playBeep(freq = 440, duration = 0.14, type = 'sine', volume = 0.14) {
+                if (!this.initialized || this.muted || !this.ctx) return;
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                    gain.gain.setValueAtTime(volume, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + duration);
+                } catch (e) {}
+            }
+
+            playCountdown(step) {
+                if (step > 0) {
+                    this.playBeep(440, 0.18, 'triangle', 0.16);
+                } else {
+                    this.playBeep(880, 0.42, 'sawtooth', 0.18);
+                }
+            }
+
+            playLapChime(isFinal = false) {
+                if (isFinal) {
+                    const notes = [523.25, 659.25, 783.99, 1046.50];
+                    notes.forEach((n, idx) => {
+                        setTimeout(() => this.playBeep(n, 0.28, 'triangle', 0.16), idx * 95);
+                    });
+                } else {
+                    this.playBeep(587.33, 0.12, 'sine', 0.14);
+                    setTimeout(() => this.playBeep(880, 0.22, 'sine', 0.14), 100);
+                }
+            }
+
+            playBump() {
+                this.playBeep(110, 0.1, 'square', 0.09);
+            }
+
+            playBoostPickup() {
+                this.playBeep(660, 0.09, 'sine', 0.14);
+                setTimeout(() => this.playBeep(990, 0.16, 'triangle', 0.15), 65);
+            }
+
+            playNitroEmpty() {
+                this.playBeep(165, 0.08, 'sawtooth', 0.07);
+            }
+        }
+
+        const sound = new SoundEngine();
+
+        // --- 2. CIRCUIT TRACK GEOMETRY & CATMULL-ROM SPLINE ---
+        const CANVAS_W = 1280;
+        const CANVAS_H = 720;
+        const ROAD_HALF_WIDTH = 56;
+        const CURB_WIDTH = 9;
+        const TOTAL_LAPS = 3;
+
+        // Closed-loop control waypoints (clockwise circuit with sweeping corners & hairpin)
+        const TRACK_WAYPOINTS = [
+            { x: 640, y: 605 },  // Start / Finish Straight
+            { x: 960, y: 605 },  // East Straight Entry
+            { x: 1135, y: 530 }, // Turn 1 Sweeper
+            { x: 1165, y: 340 }, // East Fast Section
+            { x: 1090, y: 185 }, // Turn 2 North-East
+            { x: 870, y: 135 },  // North Backstretch
+            { x: 685, y: 165 },  // Chicane Entry
+            { x: 520, y: 265 },  // Inner Technical Hairpin
+            { x: 375, y: 170 },  // North-West Exit
+            { x: 185, y: 185 },  // Turn 4 West Corner
+            { x: 130, y: 375 },  // West Straight
+            { x: 185, y: 555 },  // Final Corner Entry
+            { x: 370, y: 605 }   // Final Straight Approach
+        ];
+
+        function catmullRom(p0, p1, p2, p3, t) {
+            const t2 = t * t;
+            const t3 = t2 * t;
+            return {
+                x: 0.5 * ((2 * p1.x) + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+                y: 0.5 * ((2 * p1.y) + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3)
+            };
+        }
+
+        function buildTrackSpline(waypoints, samplesPerSegment = 40) {
+            const pts = [];
+            const n = waypoints.length;
+            for (let i = 0; i < n; i++) {
+                const p0 = waypoints[(i - 1 + n) % n];
+                const p1 = waypoints[i];
+                const p2 = waypoints[(i + 1) % n];
+                const p3 = waypoints[(i + 2) % n];
+                for (let s = 0; s < samplesPerSegment; s++) {
+                    pts.push(catmullRom(p0, p1, p2, p3, s / samplesPerSegment));
+                }
+            }
+            return pts;
+        }
+
+        const SPLINE_POINTS = buildTrackSpline(TRACK_WAYPOINTS, 40);
+        const FINISH_LINE = { x: 640, y: 605, radius: ROAD_HALF_WIDTH + 14 };
+
+        const CHECKPOINTS = [
+            { x: 1135, y: 530, r: 95 }, // CP 0: East Turn 1
+            { x: 1090, y: 185, r: 95 }, // CP 1: North-East
+            { x: 520,  y: 265, r: 95 }, // CP 2: Inner Hairpin
+            { x: 165,  y: 195, r: 95 }, // CP 3: North-West
+            { x: 185,  y: 555, r: 95 }  // CP 4: Final Turn
+        ];
+
+        // Track Boost Recharge Pads (placed along spline indices with respawn cooldown)
+        const BOOST_PAD_INDICES = [32, 132, 225, 345, 445];
+        const BOOST_PAD_RESPAWN_TIME = 4.0; // seconds
+        const BOOST_PAD_RECHARGE_AMOUNT = 40; // +40% nitro
+        let boostPads = [];
+
+        function initBoostPads() {
+            boostPads = BOOST_PAD_INDICES.map((splineIdx, i) => {
+                const idx = splineIdx % SPLINE_POINTS.length;
+                const nextIdx = (idx + 2) % SPLINE_POINTS.length;
+                const p = SPLINE_POINTS[idx];
+                const pNext = SPLINE_POINTS[nextIdx];
+                return {
+                    id: i,
+                    x: p.x,
+                    y: p.y,
+                    angle: Math.atan2(pNext.y - p.y, pNext.x - p.x),
+                    radius: 26,
+                    cooldown: 0,
+                    pulsePhase: i * 1.1
+                };
+            });
+        }
+        initBoostPads();
+
+        // Decorative environment props (placed safely outside the asphalt road)
+        const SCENERY_PROPS = [];
+        function initScenery() {
+            SCENERY_PROPS.length = 0;
+            const candidates = [
+                { x: 640, y: 435, type: 'grandstand', angle: 0 },
+                { x: 420, y: 445, type: 'tent', color: '#0ea5e9' },
+                { x: 860, y: 445, type: 'tent', color: '#f43f5e' },
+                { x: 760, y: 340, type: 'pond' },
+                { x: 65, y: 85, type: 'tree', size: 22 },
+                { x: 240, y: 65, type: 'tree', size: 18 },
+                { x: 495, y: 95, type: 'tree', size: 24 },
+                { x: 760, y: 55, type: 'tree', size: 20 },
+                { x: 1020, y: 65, type: 'tree', size: 25 },
+                { x: 1215, y: 110, type: 'tree', size: 21 },
+                { x: 1230, y: 295, type: 'tree', size: 19 },
+                { x: 1225, y: 635, type: 'tree', size: 24 },
+                { x: 1030, y: 685, type: 'tree', size: 18 },
+                { x: 250, y: 685, type: 'tree', size: 22 },
+                { x: 55, y: 645, type: 'tree', size: 25 },
+                { x: 45, y: 280, type: 'tree', size: 20 },
+                { x: 315, y: 335, type: 'tree', size: 19 },
+                { x: 960, y: 350, type: 'tree', size: 21 }
+            ];
+            candidates.forEach(p => SCENERY_PROPS.push(p));
+        }
+        initScenery();
+
+        // Helper: Find closest point on track spline & distance from centerline
+        function getTrackInfo(px, py) {
+            let minDistSq = Infinity;
+            let closestIdx = 0;
+            for (let i = 0; i < SPLINE_POINTS.length; i++) {
+                const dx = px - SPLINE_POINTS[i].x;
+                const dy = py - SPLINE_POINTS[i].y;
+                const dSq = dx * dx + dy * dy;
+                if (dSq < minDistSq) {
+                    minDistSq = dSq;
+                    closestIdx = i;
+                }
+            }
+            const nextIdx = (closestIdx + 1) % SPLINE_POINTS.length;
+            const tangentAngle = Math.atan2(
+                SPLINE_POINTS[nextIdx].y - SPLINE_POINTS[closestIdx].y,
+                SPLINE_POINTS[nextIdx].x - SPLINE_POINTS[closestIdx].x
+            );
+            return {
+                distance: Math.sqrt(minDistSq),
+                closestIdx,
+                tangentAngle
+            };
+        }
+
+        // --- 3. LEADERBOARD STORAGE (localStorage) ---
+        const STORAGE_KEY = 'turbo_circuit_records_v1';
+
+        function loadRecords() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return [];
+                const parsed = JSON.parse(raw);
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveRecord(name, totalMs, bestLapMs, color) {
+            const records = loadRecords();
+            const cleanName = (name || '레이서 1').trim().slice(0, 10) || '레이서 1';
+            const entry = {
+                name: cleanName,
+                totalMs,
+                bestLapMs,
+                color,
+                date: new Date().toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' })
+            };
+            records.push(entry);
+            records.sort((a, b) => a.totalMs - b.totalMs);
+            const top5 = records.slice(0, 5);
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(top5));
+            } catch (e) {}
+            return top5.some(r => r === entry);
+        }
+
+        function formatTime(ms) {
+            if (!isFinite(ms) || ms <= 0) return '--:--.--';
+            const totalSeconds = Math.floor(ms / 1000);
+            const minutes = Math.floor(totalSeconds / 60);
+            const seconds = totalSeconds % 60;
+            const centiseconds = Math.floor((ms % 1000) / 10);
+            return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(centiseconds).padStart(2, '0')}`;
+        }
+
+        // --- 4. CAR ENTITY & ARCADE PHYSICS ---
+        class Car {
+            constructor(id, name, color, startX, startY, controls) {
+                this.id = id;
+                this.name = name;
+                this.color = color;
+                this.startX = startX;
+                this.startY = startY;
+                this.controls = controls;
+                this.reset();
+            }
+
+            reset() {
+                this.x = this.startX;
+                this.y = this.startY;
+                this.vx = 0;
+                this.vy = 0;
+                this.angle = 0; // Facing right toward Turn 1
+                this.speed = 0;
+                this.nitro = 100;
+                this.nitroLocked = false; // True when depleted to 0%, unlocks at >= 15%
+                this.nitroWarnTimer = 0;  // Visual/audio feedback timer when pressing nitro while locked
+                this.isNitroActive = false;
+                this.isDrifting = false;
+                this.wrongWay = false;
+
+                // Lap & Anti-cheat state
+                this.lap = 1;
+                this.nextCheckpoint = 0;
+                this.finished = false;
+                this.finishTime = 0;
+                this.lapStartTime = 0;
+                this.currentLapTime = 0;
+                this.bestLapTime = Infinity;
+                this.prevX = this.x;
+                this.prevY = this.y;
+            }
+
+            update(dt, keys, raceElapsedMs, particles, skidMarks) {
+                if (this.finished) {
+                    // Gently coast to a stop after crossing finish line
+                    this.vx *= 0.94;
+                    this.vy *= 0.94;
+                    this.x += this.vx * dt;
+                    this.y += this.vy * dt;
+                    this.speed = Math.hypot(this.vx, this.vy);
+                    return;
+                }
+
+                this.prevX = this.x;
+                this.prevY = this.y;
+                this.currentLapTime = raceElapsedMs - this.lapStartTime;
+
+                const up = !!keys[this.controls.up];
+                const down = !!keys[this.controls.down];
+                const left = !!keys[this.controls.left];
+                const right = !!keys[this.controls.right];
+                const nitroPressed = this.controls.nitro.some(k => !!keys[k]);
+
+                // Track surface check (asphalt vs off-road grass)
+                const trackInfo = getTrackInfo(this.x, this.y);
+                const onRoad = trackInfo.distance <= ROAD_HALF_WIDTH + 6;
+
+                // Wrong-way detection
+                const forwardX = Math.cos(this.angle);
+                const forwardY = Math.sin(this.angle);
+                const trackDirX = Math.cos(trackInfo.tangentAngle);
+                const trackDirY = Math.sin(trackInfo.tangentAngle);
+                const dotDirection = forwardX * trackDirX + forwardY * trackDirY;
+                this.wrongWay = this.speed > 75 && dotDirection < -0.45;
+
+                // Nitro depletion, cooldown lock (15% threshold), and recharge
+                if (this.nitroWarnTimer > 0) {
+                    this.nitroWarnTimer = Math.max(0, this.nitroWarnTimer - dt);
+                }
+
+                // Unlock nitro once recharged to at least 15%
+                if (this.nitroLocked && this.nitro >= 15) {
+                    this.nitroLocked = false;
+                }
+
+                if (nitroPressed && up) {
+                    if (!this.nitroLocked && this.nitro > 0) {
+                        this.isNitroActive = true;
+                        // Consume 48% per second (~2.08 seconds full burn)
+                        this.nitro = Math.max(0, this.nitro - 48 * dt);
+                        if (this.nitro <= 0) {
+                            this.nitro = 0;
+                            this.isNitroActive = false;
+                            this.nitroLocked = true;
+                            this.nitroWarnTimer = 0.45;
+                            sound.playNitroEmpty();
+                        }
+                    } else {
+                        this.isNitroActive = false;
+                        if (this.nitroWarnTimer <= 0) {
+                            this.nitroWarnTimer = 0.35;
+                            sound.playNitroEmpty();
+                        }
+                    }
+                } else {
+                    this.isNitroActive = false;
+                    // Slow passive trickle recharge when driving forward on road
+                    if (onRoad && this.speed > 40) {
+                        this.nitro = Math.min(100, this.nitro + 3.2 * dt);
+                    } else {
+                        this.nitro = Math.min(100, this.nitro + 1.5 * dt);
+                    }
+                }
+
+                // Physics parameters
+                const baseAccel = onRoad ? 540 : 310;
+                const nitroBonus = this.isNitroActive ? 310 : 0;
+                const maxSpeed = (onRoad ? 430 : 235) + (this.isNitroActive ? 155 : 0);
+                const reverseMax = 160;
+
+                // Apply forward / reverse thrust
+                if (up) {
+                    this.vx += forwardX * (baseAccel + nitroBonus) * dt;
+                    this.vy += forwardY * (baseAccel + nitroBonus) * dt;
+                }
+                if (down) {
+                    // Check if moving forward -> brake strongly, otherwise reverse
+                    const forwardVel = this.vx * forwardX + this.vy * forwardY;
+                    if (forwardVel > 25) {
+                        this.vx -= forwardX * 680 * dt;
+                        this.vy -= forwardY * 680 * dt;
+                    } else {
+                        this.vx -= forwardX * 320 * dt;
+                        this.vy -= forwardY * 320 * dt;
+                    }
+                }
+
+                // Decompose velocity into forward & lateral components for crisp arcade grip + controlled drift
+                const rightX = -forwardY;
+                const rightY = forwardX;
+                let forwardSpeed = this.vx * forwardX + this.vy * forwardY;
+                let lateralSpeed = this.vx * rightX + this.vy * rightY;
+
+                // Steering (scales smoothly with speed, reverses when backing up)
+                const speedMagnitude = Math.hypot(this.vx, this.vy);
+                if (speedMagnitude > 12) {
+                    const steerFactor = Math.min(1, speedMagnitude / 150);
+                    const reverseSign = forwardSpeed >= -5 ? 1 : -1;
+                    const turnRate = 3.35 * steerFactor * reverseSign;
+                    if (left) this.angle -= turnRate * dt;
+                    if (right) this.angle += turnRate * dt;
+                }
+
+                // Recompute basis after steering
+                const newForwardX = Math.cos(this.angle);
+                const newForwardY = Math.sin(this.angle);
+                const newRightX = -newForwardY;
+                const newRightY = newForwardX;
+
+                // Lateral tire friction (grip)
+                const lateralGrip = onRoad ? 0.87 : 0.80;
+                lateralSpeed *= Math.pow(lateralGrip, dt * 60);
+
+                // Rolling drag
+                const drag = up || down ? (onRoad ? 0.985 : 0.955) : (onRoad ? 0.962 : 0.935);
+                forwardSpeed *= Math.pow(drag, dt * 60);
+
+                // Clamp top speeds
+                if (forwardSpeed > maxSpeed) forwardSpeed = maxSpeed;
+                if (forwardSpeed < -reverseMax) forwardSpeed = -reverseMax;
+
+                this.vx = newForwardX * forwardSpeed + newRightX * lateralSpeed;
+                this.vy = newForwardY * forwardSpeed + newRightY * lateralSpeed;
+                this.speed = Math.hypot(this.vx, this.vy);
+
+                // Integrate position
+                this.x += this.vx * dt;
+                this.y += this.vy * dt;
+
+                // Arena boundary collision (soft bounce, never gets stuck)
+                const margin = 26;
+                if (this.x < margin) {
+                    this.x = margin;
+                    this.vx = Math.abs(this.vx) * 0.5;
+                } else if (this.x > CANVAS_W - margin) {
+                    this.x = CANVAS_W - margin;
+                    this.vx = -Math.abs(this.vx) * 0.5;
+                }
+                if (this.y < margin) {
+                    this.y = margin;
+                    this.vy = Math.abs(this.vy) * 0.5;
+                } else if (this.y > CANVAS_H - margin) {
+                    this.y = CANVAS_H - margin;
+                    this.vy = -Math.abs(this.vy) * 0.5;
+                }
+
+                // Drift detection & skid marks / particles + Drift Nitro Recharge
+                this.isDrifting = Math.abs(lateralSpeed) > 65 && this.speed > 140;
+                if (this.isDrifting && onRoad && !this.isNitroActive) {
+                    // Drifting rapidly builds nitro gauge (+18% per second)
+                    this.nitro = Math.min(100, this.nitro + 18 * dt);
+                    if (Math.random() < 0.45) {
+                        particles.push({
+                            x: this.x - newForwardX * 14 + (Math.random() - 0.5) * 14,
+                            y: this.y - newForwardY * 14 + (Math.random() - 0.5) * 14,
+                            vx: (Math.random() - 0.5) * 25,
+                            vy: (Math.random() - 0.5) * 25,
+                            life: 0.22,
+                            maxLife: 0.22,
+                            size: 3.5,
+                            color: '#34d399'
+                        });
+                    }
+                }
+
+                if ((this.isDrifting || (down && forwardSpeed > 130)) && onRoad) {
+                    const rearOffset = -16;
+                    const wheelSpread = 9;
+                    const rx = this.x + newForwardX * rearOffset;
+                    const ry = this.y + newForwardY * rearOffset;
+                    skidMarks.push({
+                        x1: rx + newRightX * wheelSpread,
+                        y1: ry + newRightY * wheelSpread,
+                        x2: rx - newRightX * wheelSpread,
+                        y2: ry - newRightY * wheelSpread,
+                        alpha: 0.35
+                    });
+                    if (skidMarks.length > 420) skidMarks.shift();
+                }
+
+                // Exhaust & Nitro flames (Blue + Orange high-energy thrust)
+                if (this.isNitroActive) {
+                    for (let i = 0; i < 3; i++) {
+                        const flameColors = ['#38bdf8', '#fb923c', '#f97316', '#e0f2fe'];
+                        particles.push({
+                            x: this.x - newForwardX * 22 + (Math.random() - 0.5) * 7,
+                            y: this.y - newForwardY * 22 + (Math.random() - 0.5) * 7,
+                            vx: -newForwardX * (110 + Math.random() * 90) + (Math.random() - 0.5) * 35,
+                            vy: -newForwardY * (110 + Math.random() * 90) + (Math.random() - 0.5) * 35,
+                            life: 0.26,
+                            maxLife: 0.26,
+                            size: 5.5 + Math.random() * 4.5,
+                            color: flameColors[Math.floor(Math.random() * flameColors.length)]
+                        });
+                    }
+                } else if (!onRoad && this.speed > 60 && Math.random() < 0.45) {
+                    // Grass/dirt kickup particles
+                    particles.push({
+                        x: this.x - newForwardX * 16 + (Math.random() - 0.5) * 12,
+                        y: this.y - newForwardY * 16 + (Math.random() - 0.5) * 12,
+                        vx: (Math.random() - 0.5) * 40,
+                        vy: (Math.random() - 0.5) * 40,
+                        life: 0.35,
+                        maxLife: 0.35,
+                        size: 4 + Math.random() * 3,
+                        color: '#65a30d'
+                    });
+                }
+
+                // Sequential Checkpoint & Finish Line Validation
+                this.checkProgress(raceElapsedMs);
+            }
+
+            checkProgress(raceElapsedMs) {
+                if (this.nextCheckpoint < CHECKPOINTS.length) {
+                    const cp = CHECKPOINTS[this.nextCheckpoint];
+                    const dist = Math.hypot(this.x - cp.x, this.y - cp.y);
+                    if (dist <= cp.r) {
+                        this.nextCheckpoint++;
+                    }
+                } else {
+                    // All checkpoints passed -> check crossing of Start/Finish Line at x = 640, y ~ 605
+                    const nearFinishY = Math.abs(this.y - FINISH_LINE.y) <= FINISH_LINE.radius;
+                    const crossedForward = this.prevX < FINISH_LINE.x && this.x >= FINISH_LINE.x;
+                    const closeEnough = Math.hypot(this.x - FINISH_LINE.x, this.y - FINISH_LINE.y) <= FINISH_LINE.radius;
+
+                    if ((nearFinishY && crossedForward) || closeEnough) {
+                        const completedLapDuration = raceElapsedMs - this.lapStartTime;
+                        if (completedLapDuration < this.bestLapTime) {
+                            this.bestLapTime = completedLapDuration;
+                        }
+
+                        if (this.lap >= TOTAL_LAPS) {
+                            this.finished = true;
+                            this.finishTime = raceElapsedMs;
+                            sound.playLapChime(true);
+                        } else {
+                            this.lap++;
+                            this.nextCheckpoint = 0;
+                            this.lapStartTime = raceElapsedMs;
+                            sound.playLapChime(false);
+                        }
+                    }
+                }
+            }
+        }
+
+        // --- 5. GAME CONTROLLER & RENDERING PIPELINE ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Game state
+        let gameMode = '1P'; // '1P' or '2P'
+        let gameState = 'MENU'; // 'MENU', 'COUNTDOWN', 'RACING', 'FINISHED'
+        let p1Color = '#0ea5e9';
+        let p2Color = '#f43f5e';
+        let cars = [];
+        let particles = [];
+        let skidMarks = [];
+        let countdownTimer = 0;
+        let lastCountdownInt = 4;
+        let raceStartTimestamp = 0;
+        let raceElapsedMs = 0;
+        let lastFrameTime = 0;
+
+        // Clean keyboard state map (prevents stuck keys & scrolls)
+        const keys = {};
+        const PREVENT_DEFAULT_CODES = new Set([
+            'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'
+        ]);
+
+        window.addEventListener('keydown', (e) => {
+            if (PREVENT_DEFAULT_CODES.has(e.code)) {
+                e.preventDefault();
+            }
+            keys[e.code] = true;
+
+            // Quick restart hotkey during race
+            if (e.code === 'KeyR' && (gameState === 'RACING' || gameState === 'COUNTDOWN')) {
+                if (document.activeElement.tagName !== 'INPUT') {
+                    startRace();
+                }
+            }
+        }, { passive: false });
+
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        window.addEventListener('blur', () => {
+            // Clear all keys when tab/window loses focus to prevent stuck acceleration
+            for (const k in keys) delete keys[k];
+        });
+
+        // Responsive container scaling maintaining crisp 16:9 ratio
+        function resizeGameContainer() {
+            const wrapper = document.getElementById('game-wrapper');
+            const container = document.getElementById('canvas-container');
+            const pad = window.innerWidth < 640 ? 8 : 24;
+            const availW = wrapper.clientWidth - pad;
+            const availH = wrapper.clientHeight - pad;
+            const targetRatio = 16 / 9;
+
+            let width = availW;
+            let height = width / targetRatio;
+            if (height > availH) {
+                height = availH;
+                width = height * targetRatio;
+            }
+            container.style.width = `${Math.floor(width)}px`;
+            container.style.height = `${Math.floor(height)}px`;
+        }
+        window.addEventListener('resize', resizeGameContainer);
+        resizeGameContainer();
+
+        // Car-to-Car Elastic Collision in 2P Mode
+        function resolveCarCollisions(carA, carB) {
+            const dx = carB.x - carA.x;
+            const dy = carB.y - carA.y;
+            const dist = Math.hypot(dx, dy);
+            const minDist = 30;
+
+            if (dist > 0 && dist < minDist) {
+                const nx = dx / dist;
+                const ny = dy / dist;
+                const overlap = (minDist - dist) * 0.5;
+
+                carA.x -= nx * overlap;
+                carA.y -= ny * overlap;
+                carB.x += nx * overlap;
+                carB.y += ny * overlap;
+
+                const rvx = carB.vx - carA.vx;
+                const rvy = carB.vy - carA.vy;
+                const velAlongNormal = rvx * nx + rvy * ny;
+
+                if (velAlongNormal < 0) {
+                    const restitution = 0.75;
+                    const impulse = -(1 + restitution) * velAlongNormal * 0.5;
+                    carA.vx -= impulse * nx;
+                    carA.vy -= impulse * ny;
+                    carB.vx += impulse * nx;
+                    carB.vy += impulse * ny;
+                    sound.playBump();
+                }
+            }
+        }
+
+        // --- 6. RENDERING FUNCTIONS ---
+        function drawCircuit() {
+            // 1. Rich Grass Background with subtle mowed stripes
+            ctx.fillStyle = '#15803d';
+            ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+            ctx.fillStyle = 'rgba(22, 101, 52, 0.45)';
+            for (let x = 0; x < CANVAS_W; x += 64) {
+                ctx.fillRect(x, 0, 32, CANVAS_H);
+            }
+
+            // Helper to trace the closed spline path
+            const traceSplinePath = () => {
+                ctx.beginPath();
+                ctx.moveTo(SPLINE_POINTS[0].x, SPLINE_POINTS[0].y);
+                for (let i = 1; i < SPLINE_POINTS.length; i++) {
+                    ctx.lineTo(SPLINE_POINTS[i].x, SPLINE_POINTS[i].y);
+                }
+                ctx.closePath();
+            };
+
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+
+            // 2. Outer Gravel / Dirt Runoff Border
+            traceSplinePath();
+            ctx.strokeStyle = '#365314';
+            ctx.lineWidth = (ROAD_HALF_WIDTH + CURB_WIDTH + 8) * 2;
+            ctx.stroke();
+
+            // 3. Red & White Racing Curbs (Rumble Strips)
+            traceSplinePath();
+            ctx.strokeStyle = '#f8fafc';
+            ctx.lineWidth = (ROAD_HALF_WIDTH + CURB_WIDTH) * 2;
+            ctx.stroke();
+
+            ctx.save();
+            traceSplinePath();
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = (ROAD_HALF_WIDTH + CURB_WIDTH) * 2;
+            ctx.setLineDash([26, 26]);
+            ctx.stroke();
+            ctx.restore();
+
+            // 4. Main Dark Asphalt Surface
+            traceSplinePath();
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = ROAD_HALF_WIDTH * 2;
+            ctx.stroke();
+
+            // Inner lighter racing groove
+            traceSplinePath();
+            ctx.strokeStyle = '#263348';
+            ctx.lineWidth = ROAD_HALF_WIDTH * 1.45;
+            ctx.stroke();
+
+            // 5. Center Dashed Racing Line
+            ctx.save();
+            traceSplinePath();
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([20, 24]);
+            ctx.stroke();
+            ctx.restore();
+
+            // 6. Directional Chevrons on Track
+            const chevronIndices = [40, 120, 200, 290, 380, 455];
+            chevronIndices.forEach(idx => {
+                const p = SPLINE_POINTS[idx % SPLINE_POINTS.length];
+                const pNext = SPLINE_POINTS[(idx + 2) % SPLINE_POINTS.length];
+                const ang = Math.atan2(pNext.y - p.y, pNext.x - p.x);
+
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.rotate(ang);
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(-8, -14);
+                ctx.lineTo(8, 0);
+                ctx.lineTo(-8, 14);
+                ctx.stroke();
+                ctx.restore();
+            });
+
+            // 6.5 Track Boost Recharge Pads (Energy Cells)
+            drawBoostPads();
+
+            // 7. Start / Finish Checkered Line (at x = 640, y = 605)
+            ctx.save();
+            ctx.translate(FINISH_LINE.x, FINISH_LINE.y);
+            const cols = 3;
+            const rows = 14;
+            const cellW = 8;
+            const cellH = (ROAD_HALF_WIDTH * 2) / rows;
+            const startY = -ROAD_HALF_WIDTH;
+
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    ctx.fillStyle = (r + c) % 2 === 0 ? '#ffffff' : '#0f172a';
+                    ctx.fillRect(c * cellW - (cols * cellW) / 2, startY + r * cellH, cellW, cellH);
+                }
+            }
+            // Start banner gantry pillars
+            ctx.fillStyle = '#f59e0b';
+            ctx.fillRect(-6, -ROAD_HALF_WIDTH - 14, 12, 10);
+            ctx.fillRect(-6, ROAD_HALF_WIDTH + 4, 12, 10);
+            ctx.restore();
+
+            // 8. Scenery Props (Trees, Grandstand, Pond)
+            SCENERY_PROPS.forEach(prop => {
+                if (prop.type === 'tree') {
+                    // Shadow
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+                    ctx.beginPath();
+                    ctx.arc(prop.x + 5, prop.y + 6, prop.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Foliage
+                    ctx.fillStyle = '#14532d';
+                    ctx.beginPath();
+                    ctx.arc(prop.x, prop.y, prop.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#22c55e';
+                    ctx.beginPath();
+                    ctx.arc(prop.x - 3, prop.y - 3, prop.size * 0.72, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (prop.type === 'grandstand') {
+                    ctx.save();
+                    ctx.translate(prop.x, prop.y);
+                    ctx.fillStyle = '#0f172a';
+                    ctx.fillRect(-130, -24, 260, 48);
+                    ctx.fillStyle = '#334155';
+                    ctx.fillRect(-124, -18, 248, 12);
+                    ctx.fillStyle = '#475569';
+                    ctx.fillRect(-124, -2, 248, 12);
+                    ctx.fillStyle = '#0284c7';
+                    ctx.fillRect(-130, 16, 260, 8);
+                    ctx.restore();
+                } else if (prop.type === 'tent') {
+                    ctx.save();
+                    ctx.translate(prop.x, prop.y);
+                    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+                    ctx.fillRect(-26, -18, 56, 40);
+                    ctx.fillStyle = prop.color;
+                    ctx.beginPath();
+                    ctx.roundRect(-28, -20, 56, 40, 6);
+                    ctx.fill();
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(-22, -14, 44, 28);
+                    ctx.restore();
+                } else if (prop.type === 'pond') {
+                    ctx.save();
+                    ctx.translate(prop.x, prop.y);
+                    ctx.fillStyle = '#0369a1';
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, 58, 32, -0.2, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            });
+        }
+
+        function drawBoostPads() {
+            const nowSec = performance.now() / 1000;
+            boostPads.forEach(pad => {
+                ctx.save();
+                ctx.translate(pad.x, pad.y);
+                ctx.rotate(pad.angle);
+
+                if (pad.cooldown <= 0) {
+                    const pulse = 0.75 + 0.25 * Math.sin(nowSec * 6 + pad.pulsePhase);
+
+                    // Outer neon glow aura
+                    ctx.fillStyle = `rgba(16, 185, 129, ${0.22 * pulse})`;
+                    ctx.beginPath();
+                    ctx.roundRect(-24, -22, 48, 44, 10);
+                    ctx.fill();
+
+                    // Pad base plate
+                    ctx.fillStyle = 'rgba(6, 78, 59, 0.85)';
+                    ctx.strokeStyle = `rgba(52, 211, 153, ${0.7 + 0.3 * pulse})`;
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.roundRect(-20, -18, 40, 36, 8);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    // Double glowing energy chevrons (>>)
+                    ctx.strokeStyle = '#a7f3d0';
+                    ctx.lineWidth = 3.5;
+                    ctx.lineCap = 'round';
+                    ctx.lineJoin = 'round';
+
+                    ctx.beginPath();
+                    ctx.moveTo(-10, -9);
+                    ctx.lineTo(-1, 0);
+                    ctx.lineTo(-10, 9);
+                    ctx.stroke();
+
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.beginPath();
+                    ctx.moveTo(2, -9);
+                    ctx.lineTo(11, 0);
+                    ctx.lineTo(2, 9);
+                    ctx.stroke();
+                } else {
+                    // Recharging state (dim outline + circular progress ring)
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+                    ctx.strokeStyle = 'rgba(100, 116, 139, 0.45)';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.roundRect(-20, -18, 40, 36, 8);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    const progress = 1 - (pad.cooldown / BOOST_PAD_RESPAWN_TIME);
+                    ctx.strokeStyle = '#34d399';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+            });
+        }
+
+        function drawSkidMarks() {
+            for (let i = 0; i < skidMarks.length; i++) {
+                const s = skidMarks[i];
+                ctx.fillStyle = `rgba(15, 23, 42, ${s.alpha})`;
+                ctx.fillRect(s.x1 - 1.5, s.y1 - 1.5, 3, 3);
+                ctx.fillRect(s.x2 - 1.5, s.y2 - 1.5, 3, 3);
+            }
+        }
+
+        function drawParticles() {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                const alpha = Math.max(0, p.life / p.maxLife);
+                ctx.globalAlpha = alpha;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        function drawCar(car) {
+            ctx.save();
+            ctx.translate(car.x, car.y);
+            ctx.rotate(car.angle);
+
+            // Drop shadow
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+            ctx.beginPath();
+            ctx.roundRect(-19, -10, 42, 24, 6);
+            ctx.fill();
+
+            // 4 Rubber Tires
+            ctx.fillStyle = '#090d16';
+            ctx.fillRect(-15, -14, 10, 4);
+            ctx.fillRect(8, -14, 10, 4);
+            ctx.fillRect(-15, 10, 10, 4);
+            ctx.fillRect(8, 10, 10, 4);
+
+            // Main Aerodynamic Chassis
+            ctx.fillStyle = car.color;
+            ctx.beginPath();
+            ctx.roundRect(-20, -11, 40, 22, 6);
+            ctx.fill();
+
+            // Racing Stripe
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+            ctx.fillRect(-18, -2.5, 36, 5);
+
+            // Windshield & Rear Window
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.roundRect(2, -8, 9, 16, 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.roundRect(-13, -7, 6, 14, 2);
+            ctx.fill();
+
+            // Rear Spoiler Wing
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(-22, -12, 4, 24);
+
+            // Headlight Beams
+            ctx.fillStyle = 'rgba(254, 249, 195, 0.35)';
+            ctx.beginPath();
+            ctx.moveTo(20, -8);
+            ctx.lineTo(48, -16);
+            ctx.lineTo(48, -2);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.moveTo(20, 8);
+            ctx.lineTo(48, 2);
+            ctx.lineTo(48, 16);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.restore();
+
+            // Floating Player Tag & Mini Nitro Bar above/below Car
+            ctx.save();
+            ctx.font = 'bold 11px "Noto Sans KR", sans-serif';
+            ctx.textAlign = 'center';
+            const tagText = car.id === 1 ? `1P` : `2P`;
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+            ctx.beginPath();
+            ctx.roundRect(car.x - 14, car.y - 31, 28, 15, 4);
+            ctx.fill();
+            ctx.fillStyle = car.id === 1 ? '#38bdf8' : '#fb7185';
+            ctx.fillText(tagText, car.x, car.y - 20);
+
+            // Mini Nitro Bar right underneath the car
+            const barW = 34;
+            const barH = 4.5;
+            const barX = car.x - barW / 2;
+            const barY = car.y + 20;
+
+            ctx.fillStyle = 'rgba(9, 13, 22, 0.85)';
+            ctx.beginPath();
+            ctx.roundRect(barX - 1, barY - 1, barW + 2, barH + 2, 2.5);
+            ctx.fill();
+
+            if (car.nitro > 0) {
+                if (car.nitroLocked) {
+                    ctx.fillStyle = car.nitroWarnTimer > 0 ? '#f43f5e' : '#fb7185';
+                } else if (car.isNitroActive) {
+                    ctx.fillStyle = '#38bdf8';
+                } else {
+                    ctx.fillStyle = '#34d399';
+                }
+                ctx.beginPath();
+                ctx.roundRect(barX, barY, barW * (car.nitro / 100), barH, 2);
+                ctx.fill();
+            }
+            ctx.restore();
+        }
+
+        // --- 7. HUD & UI SYNCHRONIZATION ---
+        function syncNitroHUD(car, prefix) {
+            const pct = Math.round(car.nitro);
+            const pctEl = document.getElementById(`hud-${prefix}-nitro-pct`);
+            const barEl = document.getElementById(`hud-${prefix}-nitro`);
+            const boxEl = document.getElementById(`hud-${prefix}-nitro-box`);
+            const labelEl = document.getElementById(`hud-${prefix}-nitro-label`);
+
+            pctEl.textContent = `${pct}%`;
+            barEl.style.width = `${car.nitro}%`;
+
+            boxEl.classList.remove('nitro-active-glow', 'nitro-locked-flash');
+
+            if (car.isNitroActive) {
+                boxEl.classList.add('nitro-active-glow');
+                barEl.className = 'h-full bg-gradient-to-r from-sky-400 via-cyan-200 to-amber-300 rounded-full transition-all duration-75';
+                labelEl.className = 'text-cyan-300 font-black';
+            } else if (car.nitroLocked) {
+                if (car.nitroWarnTimer > 0) {
+                    boxEl.classList.add('nitro-locked-flash');
+                }
+                barEl.className = 'h-full bg-gradient-to-r from-rose-600 to-rose-400 rounded-full transition-all duration-75';
+                labelEl.className = 'text-rose-400 font-bold';
+            } else {
+                barEl.className = prefix === 'p1'
+                    ? 'h-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-sky-400 rounded-full transition-all duration-75'
+                    : 'h-full bg-gradient-to-r from-amber-400 via-orange-400 to-rose-400 rounded-full transition-all duration-75';
+                labelEl.className = prefix === 'p1' ? 'text-cyan-300' : 'text-rose-400';
+            }
+        }
+
+        function updateHUD() {
+            const p1 = cars[0];
+            if (!p1) return;
+
+            document.getElementById('hud-total-time').textContent = formatTime(raceElapsedMs);
+            document.getElementById('hud-p1-lap').textContent = `${Math.min(p1.lap, TOTAL_LAPS)}/${TOTAL_LAPS}`;
+            document.getElementById('hud-p1-time').textContent = formatTime(p1.finished ? p1.finishTime - p1.lapStartTime : p1.currentLapTime);
+            document.getElementById('hud-p1-best').textContent = formatTime(p1.bestLapTime);
+            document.getElementById('hud-p1-speed').textContent = `${Math.round(p1.speed * 0.58)} km/h`;
+            syncNitroHUD(p1, 'p1');
+
+            const ww1 = document.getElementById('wrong-way-p1');
+            if (p1.wrongWay && gameState === 'RACING') ww1.classList.remove('hidden');
+            else ww1.classList.add('hidden');
+
+            if (gameMode === '2P' && cars[1]) {
+                const p2 = cars[1];
+                document.getElementById('hud-p2-lap').textContent = `${Math.min(p2.lap, TOTAL_LAPS)}/${TOTAL_LAPS}`;
+                document.getElementById('hud-p2-time').textContent = formatTime(p2.finished ? p2.finishTime - p2.lapStartTime : p2.currentLapTime);
+                document.getElementById('hud-p2-best').textContent = formatTime(p2.bestLapTime);
+                document.getElementById('hud-p2-speed').textContent = `${Math.round(p2.speed * 0.58)} km/h`;
+                syncNitroHUD(p2, 'p2');
+
+                const ww2 = document.getElementById('wrong-way-p2');
+                if (p2.wrongWay && gameState === 'RACING') ww2.classList.remove('hidden');
+                else ww2.classList.add('hidden');
+            } else {
+                document.getElementById('wrong-way-p2').classList.add('hidden');
+            }
+        }
+
+        function renderLeaderboardUI() {
+            const listEl = document.getElementById('leaderboard-list');
+            const records = loadRecords();
+
+            if (records.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center py-8 text-slate-500 text-xs">
+                        아직 등록된 완주 기록이 없습니다.<br/>첫 번째 챔피언이 되어보세요!
+                    </div>
+                `;
+                document.getElementById('hud-track-record').textContent = '--:--.--';
+                document.getElementById('hud-track-holder').textContent = '기록 없음';
+                return;
+            }
+
+            const medals = ['🥇', '🥈', '🥉', '4', '5'];
+            listEl.innerHTML = records.map((rec, idx) => `
+                <div class="flex items-center justify-between bg-slate-800/70 px-3 py-2 rounded-lg border border-slate-700/60">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-5 text-center font-bold text-xs ${idx === 0 ? 'text-amber-300 text-sm' : 'text-slate-400'}">${medals[idx]}</span>
+                        <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:${rec.color || '#38bdf8'}"></span>
+                        <div>
+                            <div class="text-xs font-bold text-white">${rec.name}</div>
+                            <div class="text-[10px] text-slate-400">최고랩 ${formatTime(rec.bestLapMs)} · ${rec.date}</div>
+                        </div>
+                    </div>
+                    <div class="font-racing text-sm font-bold text-sky-300">${formatTime(rec.totalMs)}</div>
+                </div>
+            `).join('');
+
+            // Sync top record to in-game HUD
+            document.getElementById('hud-track-record').textContent = formatTime(records[0].totalMs);
+            document.getElementById('hud-track-holder').textContent = `${records[0].name} (최고랩 ${formatTime(records[0].bestLapMs)})`;
+        }
+
+        // --- 8. RACE LIFECYCLE MANAGEMENT ---
+        function startRace() {
+            sound.init();
+            particles = [];
+            skidMarks = [];
+            initBoostPads();
+
+            const p1Name = document.getElementById('input-p1-name').value.trim() || '레이서 1';
+            const p2Name = document.getElementById('input-p2-name').value.trim() || '레이서 2';
+
+            const p1Controls = {
+                up: 'KeyW',
+                down: 'KeyS',
+                left: 'KeyA',
+                right: 'KeyD',
+                nitro: ['Space', 'ShiftLeft', 'ShiftRight']
+            };
+
+            const p2Controls = {
+                up: 'ArrowUp',
+                down: 'ArrowDown',
+                left: 'ArrowLeft',
+                right: 'ArrowRight',
+                nitro: ['Enter', 'Slash']
+            };
+
+            if (gameMode === '1P') {
+                cars = [new Car(1, p1Name, p1Color, 595, 605, p1Controls)];
+                document.getElementById('hud-mode-label').textContent = '1인 타임어택';
+                document.getElementById('hud-p1-name').textContent = p1Name;
+                document.getElementById('hud-right-1p').classList.remove('hidden');
+                document.getElementById('hud-right-2p').classList.add('hidden');
+                document.getElementById('hud-p2-hint').classList.add('hidden');
+            } else {
+                cars = [
+                    new Car(1, p1Name, p1Color, 595, 582, p1Controls),
+                    new Car(2, p2Name, p2Color, 595, 628, p2Controls)
+                ];
+                document.getElementById('hud-mode-label').textContent = '2인 로컬 대전';
+                document.getElementById('hud-p1-name').textContent = p1Name;
+                document.querySelector('#hud-right-2p .text-slate-300').textContent = p2Name;
+                document.getElementById('hud-right-1p').classList.add('hidden');
+                document.getElementById('hud-right-2p').classList.remove('hidden');
+                document.getElementById('hud-p2-hint').classList.remove('hidden');
+            }
+
+            // UI transitions
+            document.getElementById('menu-modal').classList.add('hidden');
+            document.getElementById('result-modal').classList.add('hidden');
+            document.getElementById('hud-overlay').classList.remove('hidden');
+
+            // Start 3-2-1-GO countdown
+            gameState = 'COUNTDOWN';
+            countdownTimer = 3.0;
+            lastCountdownInt = 4;
+            raceElapsedMs = 0;
+            updateHUD();
+        }
+
+        function finishRace() {
+            gameState = 'FINISHED';
+            sound.updateEngine(0, false, false);
+
+            const resultModal = document.getElementById('result-modal');
+            const statsBox = document.getElementById('result-stats-box');
+            const newRecordBadge = document.getElementById('new-record-badge');
+            newRecordBadge.classList.add('hidden');
+
+            if (gameMode === '1P') {
+                const p1 = cars[0];
+                const isTop5 = saveRecord(p1.name, p1.finishTime, p1.bestLapTime, p1.color);
+                renderLeaderboardUI();
+
+                document.getElementById('result-trophy').textContent = isTop5 ? '🏆' : '🏁';
+                document.getElementById('result-subtitle').textContent = 'TIME TRIAL COMPLETE';
+                document.getElementById('result-title').textContent = `${p1.name} 완주!`;
+
+                if (isTop5) {
+                    newRecordBadge.classList.remove('hidden');
+                }
+
+                statsBox.innerHTML = `
+                    <div class="flex justify-between items-center py-1 border-b border-slate-800">
+                        <span class="text-slate-400">총 완주 기록 (3 Laps)</span>
+                        <span class="font-racing text-xl font-black text-sky-400">${formatTime(p1.finishTime)}</span>
+                    </div>
+                    <div class="flex justify-between items-center py-1">
+                        <span class="text-slate-400">최고 랩타임 (Best Lap)</span>
+                        <span class="font-racing text-base font-bold text-emerald-400">${formatTime(p1.bestLapTime)}</span>
+                    </div>
+                `;
+            } else {
+                const p1 = cars[0];
+                const p2 = cars[1];
+                // Determine winner (whoever finished first, or lower finishTime)
+                let winner = p1;
+                if (p2.finished && (!p1.finished || p2.finishTime < p1.finishTime)) {
+                    winner = p2;
+                }
+
+                document.getElementById('result-trophy').textContent = '👑';
+                document.getElementById('result-subtitle').textContent = '2P VERSUS WINNER';
+                document.getElementById('result-title').textContent = `${winner.name} 승리!`;
+
+                const p1Status = p1.finished ? formatTime(p1.finishTime) : `${p1.lap}/${TOTAL_LAPS} 랩 주행 중`;
+                const p2Status = p2.finished ? formatTime(p2.finishTime) : `${p2.lap}/${TOTAL_LAPS} 랩 주행 중`;
+
+                statsBox.innerHTML = `
+                    <div class="flex justify-between items-center py-1.5 border-b border-slate-800">
+                        <div class="flex items-center gap-2">
+                            <span class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 text-xs font-bold">1P</span>
+                            <span class="font-bold text-white">${p1.name}</span>
+                        </div>
+                        <div class="text-right">
+                            <div class="font-racing font-bold text-sky-400">${p1Status}</div>
+                            <div class="text-[11px] text-slate-400">최고랩: ${formatTime(p1.bestLapTime)}</div>
+                        </div>
+                    </div>
+                    <div class="flex justify-between items-center py-1.5">
+                        <div class="flex items-center gap-2">
+                            <span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-xs font-bold">2P</span>
+                            <span class="font-bold text-white">${p2.name}</span>
+                        </div>
+                        <div class="text-right">
+                            <div class="font-racing font-bold text-rose-400">${p2Status}</div>
+                            <div class="text-[11px] text-slate-400">최고랩: ${formatTime(p2.bestLapTime)}</div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            resultModal.classList.remove('hidden');
+        }
+
+        // --- 9. MAIN ANIMATION LOOP ---
+        function gameLoop(timestamp) {
+            if (!lastFrameTime) lastFrameTime = timestamp;
+            const dt = Math.min((timestamp - lastFrameTime) / 1000, 0.05); // Cap dt at 50ms for stability
+            lastFrameTime = timestamp;
+
+            // Update logic
+            const bannerEl = document.getElementById('countdown-banner');
+
+            if (gameState === 'COUNTDOWN') {
+                countdownTimer -= dt;
+                const currentInt = Math.ceil(countdownTimer);
+
+                if (currentInt !== lastCountdownInt && currentInt > 0) {
+                    lastCountdownInt = currentInt;
+                    bannerEl.textContent = currentInt;
+                    bannerEl.classList.remove('hidden');
+                    sound.playCountdown(currentInt);
+                }
+
+                if (countdownTimer <= 0) {
+                    gameState = 'RACING';
+                    raceStartTimestamp = performance.now();
+                    bannerEl.textContent = 'GO!';
+                    sound.playCountdown(0);
+                    setTimeout(() => {
+                        bannerEl.classList.add('hidden');
+                    }, 650);
+                }
+            } else if (gameState === 'RACING') {
+                raceElapsedMs = performance.now() - raceStartTimestamp;
+
+                // Update Boost Pads cooldown & pickup collision
+                boostPads.forEach(pad => {
+                    if (pad.cooldown > 0) {
+                        pad.cooldown = Math.max(0, pad.cooldown - dt);
+                    } else {
+                        for (const car of cars) {
+                            if (!car.finished && Math.hypot(car.x - pad.x, car.y - pad.y) <= pad.radius + 16) {
+                                car.nitro = Math.min(100, car.nitro + BOOST_PAD_RECHARGE_AMOUNT);
+                                if (car.nitro >= 15) car.nitroLocked = false;
+                                pad.cooldown = BOOST_PAD_RESPAWN_TIME;
+                                sound.playBoostPickup();
+
+                                // Burst of emerald/cyan energy particles
+                                for (let k = 0; k < 16; k++) {
+                                    const ang = (Math.PI * 2 * k) / 16;
+                                    const spd = 70 + Math.random() * 85;
+                                    particles.push({
+                                        x: pad.x,
+                                        y: pad.y,
+                                        vx: Math.cos(ang) * spd,
+                                        vy: Math.sin(ang) * spd,
+                                        life: 0.38,
+                                        maxLife: 0.38,
+                                        size: 4.5,
+                                        color: k % 2 === 0 ? '#34d399' : '#38bdf8'
+                                    });
+                                }
+                                break;
+                            }
+                        }
+                    }
+                });
+
+                cars.forEach(car => car.update(dt, keys, raceElapsedMs, particles, skidMarks));
+
+                if (gameMode === '2P' && cars.length === 2) {
+                    resolveCarCollisions(cars[0], cars[1]);
+                }
+
+                // Update particles
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i];
+                    p.x += p.vx * dt;
+                    p.y += p.vy * dt;
+                    p.life -= dt;
+                    if (p.life <= 0) particles.splice(i, 1);
+                }
+
+                // Engine sound pitch modulation based on fastest active car
+                let maxSpeedRatio = 0;
+                let anyNitro = false;
+                cars.forEach(c => {
+                    maxSpeedRatio = Math.max(maxSpeedRatio, Math.min(1, c.speed / 460));
+                    if (c.isNitroActive) anyNitro = true;
+                });
+                sound.updateEngine(maxSpeedRatio, anyNitro, true);
+
+                updateHUD();
+
+                // Check race completion
+                if (gameMode === '1P' && cars[0].finished) {
+                    finishRace();
+                } else if (gameMode === '2P' && (cars[0].finished || cars[1].finished)) {
+                    // End match as soon as the first player crosses the 3rd lap finish line
+                    finishRace();
+                }
+            }
+
+            // Render Frame
+            ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+            drawCircuit();
+            drawSkidMarks();
+            drawParticles();
+            cars.forEach(car => drawCar(car));
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- 10. UI EVENT LISTENERS ---
+        document.getElementById('select-mode-1p').addEventListener('click', () => {
+            gameMode = '1P';
+            const btn1 = document.getElementById('select-mode-1p');
+            const btn2 = document.getElementById('select-mode-2p');
+            btn1.className = 'mode-card text-left p-4 rounded-xl border-2 border-sky-400 bg-sky-500/15 cursor-pointer transition';
+            btn1.querySelector('span:last-child').className = 'text-[11px] font-bold px-2 py-0.5 rounded bg-sky-400 text-slate-950';
+            btn1.querySelector('span:last-child').textContent = '선택됨';
+
+            btn2.className = 'mode-card text-left p-4 rounded-xl border-2 border-slate-700 bg-slate-800/50 hover:border-rose-400/60 cursor-pointer transition';
+            btn2.querySelector('span:last-child').className = 'text-[11px] font-bold px-2 py-0.5 rounded bg-slate-700 text-slate-300';
+            btn2.querySelector('span:last-child').textContent = '로컬 2인';
+
+            document.getElementById('p2-setup-row').classList.add('hidden');
+        });
+
+        document.getElementById('select-mode-2p').addEventListener('click', () => {
+            gameMode = '2P';
+            const btn1 = document.getElementById('select-mode-1p');
+            const btn2 = document.getElementById('select-mode-2p');
+            btn2.className = 'mode-card text-left p-4 rounded-xl border-2 border-rose-400 bg-rose-500/15 cursor-pointer transition';
+            btn2.querySelector('span:last-child').className = 'text-[11px] font-bold px-2 py-0.5 rounded bg-rose-500 text-white';
+            btn2.querySelector('span:last-child').textContent = '선택됨';
+
+            btn1.className = 'mode-card text-left p-4 rounded-xl border-2 border-slate-700 bg-slate-800/50 hover:border-sky-400/60 cursor-pointer transition';
+            btn1.querySelector('span:last-child').className = 'text-[11px] font-bold px-2 py-0.5 rounded bg-slate-700 text-slate-300';
+            btn1.querySelector('span:last-child').textContent = '싱글 기록';
+
+            document.getElementById('p2-setup-row').classList.remove('hidden');
+        });
+
+        // Color swatches setup
+        document.querySelectorAll('#p1-color-picker .color-swatch').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('#p1-color-picker .color-swatch').forEach(b => b.classList.remove('selected'));
+                btn.classList.add('selected');
+                p1Color = btn.dataset.color;
+            });
+        });
+
+        document.querySelectorAll('#p2-color-picker .color-swatch').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('#p2-color-picker .color-swatch').forEach(b => b.classList.remove('selected'));
+                btn.classList.add('selected');
+                p2Color = btn.dataset.color;
+            });
+        });
+
+        document.getElementById('btn-start-game').addEventListener('click', startRace);
+        document.getElementById('btn-play-again').addEventListener('click', startRace);
+        document.getElementById('btn-restart-hud').addEventListener('click', startRace);
+
+        function returnToMenu() {
+            gameState = 'MENU';
+            sound.updateEngine(0, false, false);
+            document.getElementById('hud-overlay').classList.add('hidden');
+            document.getElementById('result-modal').classList.add('hidden');
+            document.getElementById('countdown-banner').classList.add('hidden');
+            document.getElementById('menu-modal').classList.remove('hidden');
+            renderLeaderboardUI();
+        }
+
+        document.getElementById('btn-menu-hud').addEventListener('click', returnToMenu);
+        document.getElementById('btn-back-menu').addEventListener('click', returnToMenu);
+
+        document.getElementById('btn-mute').addEventListener('click', () => {
+            sound.init();
+            const isMuted = sound.toggleMute();
+            document.getElementById('mute-icon').textContent = isMuted ? '🔇' : '🔊';
+        });
+
+        // Custom inline confirmation for resetting records (no browser confirm() popup)
+        let resetConfirmTimeout = null;
+        document.getElementById('btn-reset-records').addEventListener('click', (e) => {
+            const btn = e.target;
+            if (btn.dataset.confirm === 'true') {
+                localStorage.removeItem(STORAGE_KEY);
+                renderLeaderboardUI();
+                btn.textContent = '기록 초기화';
+                btn.dataset.confirm = 'false';
+                clearTimeout(resetConfirmTimeout);
+            } else {
+                btn.textContent = '정말 삭제할까요? (클릭)';
+                btn.dataset.confirm = 'true';
+                resetConfirmTimeout = setTimeout(() => {
+                    btn.textContent = '기록 초기화';
+                    btn.dataset.confirm = 'false';
+                }, 3000);
+            }
+        });
+
+        // Boot up initial preview background & leaderboard
+        window.onload = function () {
+            renderLeaderboardUI();
+            cars = [
+                new Car(1, '레이서 1', p1Color, 595, 585, {}),
+                new Car(2, '레이서 2', p2Color, 595, 625, {})
+            ];
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>

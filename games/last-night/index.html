@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LAST NIGHT — Zombie Survival</title>
+<style>
+:root{color-scheme:dark;--bg:#101713;--panel:#1b2821;--line:#53685a;--gold:#d9bb79;--muted:#b7c4b9}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#26372d,#0d1210 70%);color:#f2f4ed;font-family:system-ui,-apple-system,Segoe UI,sans-serif;display:flex;justify-content:center;padding:24px 14px}
+main{width:min(720px,100%)}header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:12px}
+.kicker{font-size:11px;letter-spacing:3px;color:#c8aa76}.brand{font-size:clamp(24px,5vw,34px);font-weight:950;letter-spacing:3px}
+button{cursor:pointer;border:1px solid #53685a;border-radius:11px;padding:11px 15px;background:#25342b;color:#f2f4ed;font-weight:750}button:hover{filter:brightness(1.15)}button:active{transform:scale(.97)}
+.stage{position:relative;border:1px solid #647969;border-radius:14px;overflow:hidden;background:#18231e;box-shadow:0 20px 70px #0008}
+canvas{display:block;width:100%;height:auto;touch-action:none}
+.hud{position:absolute;top:12px;left:13px;right:13px;display:flex;justify-content:space-between;pointer-events:none;text-shadow:0 2px 5px #000;font-size:13px;font-weight:800}
+.hud .right{text-align:right}.meter{height:7px;background:#3b4240;border-radius:8px;overflow:hidden;width:120px;margin-top:5px}.meter i{display:block;height:100%;background:#e56e76}
+.overlay{position:absolute;inset:0;background:#07100edb;display:flex;align-items:center;justify-content:center;padding:16px;z-index:3}
+.panel{background:#19231f;border:1px solid #758879;border-radius:16px;padding:24px;max-width:350px;width:100%;text-align:center;box-shadow:0 15px 50px #0008}
+.panel h1{font-size:30px;letter-spacing:3px;margin:5px 0}.panel p{font-size:14px;line-height:1.8;color:#c6d0c7}
+.gold{background:var(--gold);color:#24251e;border:0;width:100%;margin-top:12px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:12px 0}.stat{padding:10px;border:1px solid #34483b;border-radius:10px;background:#17221c}.stat small{display:block;color:var(--muted);font-size:11px}.stat b{font-size:18px}
+.controls{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:12px 0}.pad{display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,45px);gap:5px}.pad button{padding:4px;font-size:19px}.pad .up{grid-column:2}.pad .left{grid-column:1;grid-row:2}.pad .down{grid-column:2;grid-row:2}.pad .right{grid-column:3;grid-row:2}
+.note{font-size:12px;color:#aebcaf;text-align:center;line-height:1.7}.hidden{display:none!important}
+.choices{display:grid;gap:8px;margin-top:15px}.choice{text-align:left;background:#26382d}.choice strong{display:block;margin-bottom:3px}.choice span{font-size:12px;color:#c1cfc2}
+footer{color:#91a194;font-size:11px;text-align:center;margin-top:18px}
+@media(max-width:420px){body{padding:12px 8px}.controls{gap:5px}.pad{grid-template-columns:repeat(3,42px);grid-template-rows:repeat(2,42px)}.stats{gap:5px}.stat{padding:8px 5px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><div class="kicker">SURVIVAL PROTOCOL 01</div><div class="brand">LAST NIGHT <span style="color:#c6a56c">▰</span></div></div><button id="pause">Ⅱ PAUSE</button></header>
+<section class="stage">
+<canvas id="game" width="480" height="600" aria-label="좀비 생존 게임 화면"></canvas>
+<div class="hud"><div><div>❤️ <span id="hp">100</span></div><div class="meter"><i id="healthbar" style="width:100%"></i></div><div style="margin-top:7px">LV. <span id="level">1</span></div></div><div class="right"><div>WAVE <span id="wave">1</span></div><div style="margin-top:7px">⏱ <span id="time">0:00</span></div><div>☠ <span id="kills">0</span></div></div></div>
+<div class="overlay" id="startScreen"><div class="panel"><div style="font-size:44px">🌒</div><div class="kicker">SURVIVE UNTIL DAWN</div><h1>LAST NIGHT</h1><p>도시는 감염됐다.<br>주변의 좀비를 피해 최대한 오래 살아남아라.</p><p style="font-size:12px">WASD / 방향키 이동 · 공격 자동 발동</p><button class="gold" id="start">생존 시작 ▶</button></div></div>
+<div class="overlay hidden" id="levelScreen"><div class="panel"><div style="font-size:26px">⬆️ LEVEL UP</div><p>새로운 생존 능력을 선택해라.</p><div class="choices" id="choices"></div></div></div>
+<div class="overlay hidden" id="endScreen"><div class="panel"><div style="font-size:40px">🌅</div><h1 style="font-size:25px">SURVIVAL FAILED</h1><p id="summary"></p><button class="gold" id="again">다시 도전하기 ↻</button></div></div>
+<div class="overlay hidden" id="pauseScreen"><div class="panel"><div style="font-size:28px">Ⅱ PAUSED</div><p>잠시 숨을 고르고 다시 출발하자.</p><button class="gold" id="resume">계속하기 ▶</button></div></div>
+</section>
+<div class="stats"><div class="stat"><small>경험치</small><b id="xp">0 / 5</b></div><div class="stat"><small>공격력</small><b id="damage">1</b></div><div class="stat"><small>최고 생존</small><b id="best">0:00</b></div></div>
+<div class="controls"><div class="pad"><button class="up" data-key="up">↑</button><button class="left" data-key="left">←</button><button class="down" data-key="down">↓</button><button class="right" data-key="right">→</button></div><div class="note">이동 방향을 선택해<br>좀비를 피해라!<br><br>공격은 자동으로 진행돼.</div></div>
+<div style="display:flex;gap:8px"><button id="newGame" style="flex:1">↻ 새 게임</button><button id="help" style="flex:1">게임 설명</button></div>
+<div class="note hidden" id="helpText" style="text-align:left;background:#17221c;padding:13px;border-radius:10px;margin-top:9px">이동하면 가장 가까운 좀비를 자동으로 공격해. 좀비를 처치하면 경험치 구슬이 떨어져. 경험치를 모아 레벨업하면 능력을 선택할 수 있어. 3분마다 강력한 보스가 등장해. 보스는 체력 막대로 상태를 확인할 수 있어.</div>
+<footer>LAST NIGHT · 독립 실행형 미니게임 · 진행 기록은 이 브라우저에 저장돼.</footer>
+</main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id),canvas=$('game'),ctx=canvas.getContext('2d'),W=480,H=600;
+let player,zombies,orbs,particles,keys={},hp,level,xp,nextXp,kills,seconds,wave,damage,range,rate,speed,playing=false,paused=false,spawnClock=0,fireClock=0,bossMade=0,last=0,raf=0,best=0;
+try{best=Number(localStorage.getItem('lastNightBest')||0)}catch(e){}
+const rand=(a,b)=>a+Math.random()*(b-a),fmt=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');
+$('best').textContent=fmt(best);
+function hud(){$('hp').textContent=Math.ceil(hp);$('healthbar').style.width=hp+'%';$('level').textContent=level;$('wave').textContent=wave;$('time').textContent=fmt(seconds);$('kills').textContent=kills;$('xp').textContent=xp+' / '+nextXp;$('damage').textContent=damage}
+function spawn(boss=false){let side=Math.floor(rand(0,4)),x=side===0?-15:side===1?495:rand(0,W),y=side===2?-15:side===3?615:rand(0,H);zombies.push({x,y,r:boss?27:rand(12,16),hp:boss?12+wave*3:1+Math.floor(wave/5),speed:boss?38+wave:rand(30,47)+wave*2,boss,hit:0})}
+function burst(x,y,color,n=7){for(let i=0;i<n;i++){let a=rand(0,6.28),s=rand(30,130);particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:rand(.2,.65),color})}}
+function reset(){cancelAnimationFrame(raf);player={x:240,y:320,r:13,inv:0};zombies=[];orbs=[];particles=[];keys={};hp=100;level=1;xp=0;nextXp=5;kills=0;seconds=0;wave=1;damage=1;range=180;rate=.7;speed=175;spawnClock=fireClock=bossMade=0;playing=true;paused=false;['startScreen','endScreen','pauseScreen','levelScreen'].forEach(id=>$(id).classList.add('hidden'));$('pause').textContent='Ⅱ PAUSE';for(let i=0;i<4;i++)spawn();last=performance.now();hud();raf=requestAnimationFrame(loop)}
+function levelup(){paused=true;let options=[['강화 공격','공격력 +1',()=>damage++],['신속한 공격','공격 속도 증가',()=>rate=Math.max(.18,rate*.78)],['빠른 발걸음','이동 속도 +25',()=>speed+=25],['회복 키트','체력 35 회복',()=>hp=Math.min(100,hp+35)],['탐지 범위','공격 범위 +45',()=>range+=45]].sort(()=>Math.random()-.5).slice(0,3);$('choices').innerHTML='';options.forEach(([name,desc,fn])=>{let b=document.createElement('button');b.className='choice';b.innerHTML='<strong>✦ '+name+'</strong><span>'+desc+'</span>';b.onclick=()=>{fn();$('levelScreen').classList.add('hidden');paused=false;last=performance.now();hud()};$('choices').appendChild(b)});$('levelScreen').classList.remove('hidden')}
+function update(dt){seconds+=dt;wave=1+Math.floor(seconds/35);player.inv=Math.max(0,player.inv-dt);spawnClock+=dt;fireClock+=dt;
+if(spawnClock>Math.max(.38,1.4-wave*.07)){spawnClock=0;if(zombies.length<Math.min(30,5+wave*2))spawn()}
+if(Math.floor(seconds/180)>bossMade){bossMade=Math.floor(seconds/180);spawn(true)}
+let dx=(keys.right?1:0)-(keys.left?1:0),dy=(keys.down?1:0)-(keys.up?1:0);if(dx||dy){let d=Math.hypot(dx,dy);player.x+=dx/d*speed*dt;player.y+=dy/d*speed*dt}
+player.x=Math.max(17,Math.min(W-17,player.x));player.y=Math.max(40,Math.min(H-17,player.y));
+for(let z of zombies){let d=Math.hypot(player.x-z.x,player.y-z.y)||1;z.x+=(player.x-z.x)/d*z.speed*dt;z.y+=(player.y-z.y)/d*z.speed*dt;if(z.hit>0)z.hit-=dt;if(d<z.r+player.r&&player.inv<=0){hp-=z.boss?15:8;player.inv=.8;burst(player.x,player.y,'#ed8585',8);if(hp<=0){hp=0;finish();return}}}
+if(fireClock>=rate&&zombies.length){fireClock=0;let target=null,dist=range;for(let z of zombies){let d=Math.hypot(z.x-player.x,z.y-player.y);if(d<dist){dist=d;target=z}}if(target){let d=Math.hypot(target.x-player.x,target.y-player.y)||1,vx=(target.x-player.x)/d,vy=(target.y-player.y)/d;particles.push({x:player.x,y:player.y,vx:vx*450,vy:vy*450,life:.25,bullet:true});target.hp-=damage;target.hit=.12;if(target.hp<=0){zombies.splice(zombies.indexOf(target),1);kills++;for(let i=0;i<(target.boss?8:1);i++)orbs.push({x:target.x+rand(-15,15),y:target.y+rand(-15,15)});burst(target.x,target.y,target.boss?'#d9ad70':'#91c7a0',target.boss?25:10);if(target.boss)hp=Math.min(100,hp+20)}}}
+particles=particles.filter(a=>{a.x+=a.vx*dt;a.y+=a.vy*dt;a.life-=dt;return a.life>0});
+orbs=orbs.filter(o=>{let d=Math.hypot(o.x-player.x,o.y-player.y);if(d<range*.65){o.x+=(player.x-o.x)*Math.min(1,dt*5);o.y+=(player.y-o.y)*Math.min(1,dt*5)}if(d<20){xp++;burst(o.x,o.y,'#7bd7d0',4);if(xp>=nextXp){xp-=nextXp;nextXp+=3;level++;levelup()}return false}return true});hud()}
+function drawFloor(){ctx.fillStyle='#18231e';ctx.fillRect(0,0,W,H);for(let y=0;y<H;y+=40)for(let x=0;x<W;x+=40){ctx.fillStyle=((x/40+y/40)%2)?'#1b2922':'#1d2b24';ctx.fillRect(x,y,39,39)}ctx.strokeStyle='#ffffff08';for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}for(let i=0;i<20;i++){let x=(i*137+35)%W,y=(i*193+23)%H;ctx.fillStyle='#9cae9133';ctx.fillRect(x,y,4,3)}}
+function render(){drawFloor();for(let o of orbs){ctx.fillStyle='#79d7c5';ctx.beginPath();ctx.arc(o.x,o.y,5,0,7);ctx.fill();ctx.fillStyle='#d4fff0';ctx.fillRect(o.x-1,o.y-3,2,6)}
+for(let z of zombies){ctx.fillStyle='#0007';ctx.beginPath();ctx.ellipse(z.x,z.y+10,z.r,z.r*.45,0,0,7);ctx.fill();ctx.fillStyle=z.hit>0?'#fff':z.boss?'#765a71':'#638c70';ctx.beginPath();ctx.arc(z.x,z.y,z.r,0,7);ctx.fill();ctx.fillStyle='#c5e4aa';ctx.fillRect(z.x-8,z.y-5,5,4);ctx.fillRect(z.x+4,z.y-5,5,4);ctx.fillStyle='#29352d';ctx.fillRect(z.x-7,z.y-4,3,3);ctx.fillRect(z.x+5,z.y-4,3,3);if(z.boss){ctx.fillStyle='#d8b36c';ctx.fillRect(z.x-30,z.y-38,60,5);ctx.fillStyle='#e38b77';ctx.fillRect(z.x-30,z.y-38,60*Math.max(0,z.hp/(12+wave*3)),5)}}
+for(let a of particles){if(a.bullet){ctx.strokeStyle='#e9d28b';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(a.x-a.vx*.025,a.y-a.vy*.025);ctx.stroke()}else{ctx.globalAlpha=Math.min(1,a.life*2);ctx.fillStyle=a.color;ctx.fillRect(a.x,a.y,4,4);ctx.globalAlpha=1}}
+if(player&&(player.inv<=0||Math.floor(seconds*12)%2===0)){ctx.fillStyle='#0008';ctx.beginPath();ctx.ellipse(player.x,player.y+12,14,6,0,0,7);ctx.fill();ctx.fillStyle='#d5b17d';ctx.fillRect(player.x-9,player.y-9,18,22);ctx.fillStyle='#d9d8c6';ctx.fillRect(player.x-7,player.y-15,14,12);ctx.fillStyle='#202c29';ctx.fillRect(player.x-5,player.y-11,3,3);ctx.fillRect(player.x+3,player.y-11,3,3);ctx.fillStyle='#a7c7b2';ctx.fillRect(player.x-10,player.y+2,20,7)}}
+function loop(now){if(!playing)return;let dt=Math.min((now-last)/1000,.04);last=now;if(!paused)update(dt);render();raf=requestAnimationFrame(loop)}
+function finish(){playing=false;paused=false;if(seconds>best){best=seconds;try{localStorage.setItem('lastNightBest',best)}catch(e){}}$('best').textContent=fmt(best);$('summary').innerHTML='생존 시간　<strong>'+fmt(seconds)+'</strong><br>처치한 좀비　<strong>'+kills+'</strong><br>도달 레벨　<strong>'+level+'</strong><br>최종 웨이브　<strong>'+wave+'</strong>';$('endScreen').classList.remove('hidden')}
+function pause(){if(!playing||!$('levelScreen').classList.contains('hidden'))return;paused=!paused;$('pause').textContent=paused?'▶ RESUME':'Ⅱ PAUSE';$('pauseScreen').classList.toggle('hidden',!paused);if(!paused)last=performance.now()}
+$('start').onclick=reset;$('again').onclick=reset;$('newGame').onclick=reset;$('pause').onclick=pause;$('resume').onclick=pause;$('help').onclick=()=>$('helpText').classList.toggle('hidden');
+const map={ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right',ArrowUp:'up',w:'up',ArrowDown:'down',s:'down'};
+document.addEventListener('keydown',e=>{if(map[e.key]){keys[map[e.key]]=true;e.preventDefault()}if(e.key.toLowerCase()==='p')pause()});
+document.addEventListener('keyup',e=>{if(map[e.key])keys[map[e.key]]=false});
+document.querySelectorAll('[data-key]').forEach(b=>{let k=b.dataset.key;b.onpointerdown=e=>{e.preventDefault();keys[k]=true};b.onpointerup=b.onpointerleave=b.onpointercancel=()=>keys[k]=false});
+drawFloor();ctx.fillStyle='#cbd5bd';ctx.font='bold 18px sans-serif';ctx.textAlign='center';ctx.fillText('SURVIVE THE NIGHT',240,300);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MAZE RUNNER 3D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#080d18;color:#fff;font-family:Arial,'Noto Sans KR',sans-serif}
+canvas{display:block}#hud{position:fixed;top:18px;left:18px;z-index:5;display:flex;gap:10px;flex-wrap:wrap}
+.pill{background:#101a2ddd;border:1px solid #34445f;padding:10px 14px;border-radius:12px;font-size:14px;backdrop-filter:blur(8px)}
+#help{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:5;background:#101a2ddd;border:1px solid #34445f;border-radius:14px;padding:12px 18px;text-align:center;font-size:13px;line-height:1.7;white-space:nowrap}
+#crosshair{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font-size:24px;color:#fff9;pointer-events:none;z-index:4}
+#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#08111fdd,#101a30ee);z-index:10;padding:20px}
+.panel{max-width:520px;width:100%;padding:36px 30px;border:1px solid #405779;border-radius:24px;background:linear-gradient(145deg,#15243a,#0b1424);box-shadow:0 25px 80px #0009;text-align:center}
+h1{font-size:clamp(32px,7vw,54px);margin:0 0 10px;letter-spacing:2px;background:linear-gradient(90deg,#6ee7f9,#8b9cff);-webkit-background-clip:text;color:transparent}
+p{color:#c3d0e3;line-height:1.7}.btn{border:0;border-radius:12px;padding:14px 24px;font-size:16px;font-weight:bold;color:#07111f;background:linear-gradient(90deg,#67e8f9,#91a7ff);cursor:pointer;margin-top:12px}.btn:hover{filter:brightness(1.1);transform:translateY(-1px)}
+#toast{position:fixed;top:80px;left:50%;transform:translateX(-50%);z-index:6;background:#10243b;padding:10px 16px;border-radius:10px;display:none}
+#mobile{display:none;position:fixed;bottom:90px;right:18px;z-index:7;grid-template-columns:repeat(3,48px);gap:5px}
+#mobile button{height:46px;border:1px solid #ffffff55;border-radius:10px;background:#13243dcc;color:white;font-size:19px}
+@media(max-width:700px){#help{font-size:11px;white-space:normal;width:90%;bottom:12px}#mobile{display:grid}.pill{font-size:12px;padding:8px 10px}}
+</style>
+</head>
+<body>
+<div id="hud">
+ <div class="pill">⏱️ 시간 <b id="time">00:00</b></div>
+ <div class="pill">🚶 이동 <b id="steps">0</b></div>
+ <div class="pill">🎯 목표: 초록색 출구 찾기</div>
+</div>
+<div id="crosshair">+</div><div id="toast"></div>
+<div id="help">WASD / 방향키: 이동　|　Q / E: 화면 회전　|　Space: 점프<br>마우스 없이 키보드와 화면 버튼만으로 플레이 가능</div>
+<div id="mobile">
+ <button data-key="turnleft" style="grid-column:1">↶</button>
+ <button data-key="w" style="grid-column:2">▲</button>
+ <button data-key="turnright" style="grid-column:3">↷</button>
+ <button data-key="a" style="grid-column:1">◀</button>
+ <button data-key="s" style="grid-column:2">▼</button>
+ <button data-key="d" style="grid-column:3">▶</button>
+</div>
+<div id="overlay">
+ <div class="panel" id="panel">
+  <h1>MAZE RUNNER 3D</h1>
+  <p>어두운 미로 속에서 길을 찾아 출구로 탈출하세요.<br>벽을 통과할 수 없으니 주변을 잘 살펴보세요!</p>
+  <p><b>조작법</b><br>WASD 또는 방향키로 이동 · 마우스로 둘러보기<br>스페이스바로 점프</p>
+  <button class="btn" id="start">게임 시작</button>
+ </div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x080f1d);
+scene.fog=new THREE.Fog(0x080f1d,9,34);
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,100);
+camera.position.set(-7,1.65,-7);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0x9dbbff,0x18202b,1.1));
+const light=new THREE.PointLight(0x8bbcff,28,24);light.position.set(-7,5,-7);scene.add(light);
+const playerLight=new THREE.PointLight(0x9bcaff,8,9);camera.add(playerLight);playerLight.position.set(0,0,0);scene.add(camera);
+
+const floorMat=new THREE.MeshStandardMaterial({color:0x182538,roughness:.95});
+const wallMat=new THREE.MeshStandardMaterial({color:0x34465f,roughness:.82});
+const trimMat=new THREE.MeshStandardMaterial({color:0x5d789b,metalness:.25,roughness:.55});
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(40,40),floorMat);floor.rotation.x=-Math.PI/2;floor.position.y=0;floor.receiveShadow=true;scene.add(floor);
+const grid=new THREE.GridHelper(40,40,0x34506e,0x24364d);grid.position.y=.012;scene.add(grid);
+
+const maze=[
+"#################",
+"#S....#.........#",
+"###.#.#.#####.#.#",
+"#...#...#...#.#.#",
+"#.#####.#.#.#.#.#",
+"#.....#...#...#.#",
+"#.###.#####.###.#",
+"#...#.....#.....#",
+"###.#####.#.###.#",
+"#...#...#.#...#.#",
+"#.###.#.#.###.#.#",
+"#.....#.#.....#.#",
+"#.#####.#####.#.#",
+"#.............#E#",
+"#################"
+];
+const cell=2, offset=(maze.length*cell)/2;
+const walls=[];
+function addWall(x,z){
+ const m=new THREE.Mesh(new THREE.BoxGeometry(cell,3,cell),wallMat);
+ m.position.set(x,1.5,z);m.castShadow=true;m.receiveShadow=true;scene.add(m);walls.push({x,z});
+ const edge=new THREE.Mesh(new THREE.BoxGeometry(cell,.07,.07),trimMat);edge.position.set(x,2.94,z-cell/2+.03);scene.add(edge);
+}
+let start={x:0,z:0},exit={x:0,z:0};
+for(let r=0;r<maze.length;r++)for(let c=0;c<maze[r].length;c++){
+ const x=c*cell-offset+cell/2,z=r*cell-offset+cell/2,ch=maze[r][c];
+ if(ch==="#")addWall(x,z);
+ if(ch==="S")start={x,z};
+ if(ch==="E")exit={x,z};
+}
+const exitMat=new THREE.MeshStandardMaterial({color:0x22ff88,emissive:0x00aa55,emissiveIntensity:2});
+const gate=new THREE.Mesh(new THREE.TorusGeometry(.8,.12,12,32),exitMat);
+gate.position.set(exit.x,1.4,exit.z);scene.add(gate);
+const beacon=new THREE.PointLight(0x22ff88,18,9);beacon.position.set(exit.x,2,exit.z);scene.add(beacon);
+const base=new THREE.Mesh(new THREE.CylinderGeometry(1.05,1.05,.15,32),new THREE.MeshStandardMaterial({color:0x0b7046,emissive:0x06351e}));base.position.set(exit.x,.08,exit.z);scene.add(base);
+
+let yaw=0,pitch=0,keys={},jumpV=0,groundY=1.65,steps=0,started=false,won=false,startTime=0;
+const radius=.32;
+camera.position.set(start.x,groundY,start.z);
+function blocked(x,z){
+ for(const w of walls)if(Math.abs(x-w.x)<cell/2+radius&&Math.abs(z-w.z)<cell/2+radius)return true;
+ return false;
+}
+function showToast(t){const el=document.getElementById('toast');el.textContent=t;el.style.display='block';setTimeout(()=>el.style.display='none',1800);}
+function begin(){
+ document.getElementById('overlay').style.display='none';started=true;startTime=performance.now();
+
+}
+document.getElementById('start').onclick=begin;
+// 마우스 포인터 잠금 없이 키보드만으로 시점을 회전합니다.
+document.addEventListener('keydown',e=>{
+ const k=e.key.toLowerCase();
+ keys[k]=true;
+ if(e.code==='Space'&&camera.position.y<=groundY+.02)jumpV=6.5;
+ if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)||e.code==='Space')e.preventDefault();
+});
+
+document.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+document.querySelectorAll('#mobile button').forEach(b=>{
+ const k=b.dataset.key;b.addEventListener('touchstart',e=>{e.preventDefault();keys[k]=true;});
+ b.addEventListener('touchend',e=>{e.preventDefault();keys[k]=false;});
+ b.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')keys[k]=true;});
+ b.addEventListener('pointerup',()=>keys[k]=false);
+ b.addEventListener('pointerleave',()=>keys[k]=false);
+});
+let lastMove=0;
+function animate(now){
+ requestAnimationFrame(animate);
+ if(started&&!won){
+  // Q/E 또는 화면의 회전 버튼으로 시점을 좌우로 돌립니다.
+  if(keys.q||keys.turnleft) yaw+=.035;
+  if(keys.e||keys.turnright) yaw-=.035;
+  const forward=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
+  const side=(keys.d?1:0)-(keys.a?1:0);
+  if(keys.arrowleft) yaw+=.035;
+  if(keys.arrowright) yaw-=.035;
+  if(forward||side){
+   const len=Math.hypot(forward,side),f=forward/len,s=side/len,speed=5.2/60;
+   const dx=(-Math.sin(yaw)*f+Math.cos(yaw)*s)*speed;
+   const dz=(-Math.cos(yaw)*f-Math.sin(yaw)*s)*speed;
+   let moved=false;
+   if(!blocked(camera.position.x+dx,camera.position.z)){camera.position.x+=dx;moved=true;}
+   if(!blocked(camera.position.x,camera.position.z+dz)){camera.position.z+=dz;moved=true;}
+   if(moved&&now-lastMove>180){steps++;document.getElementById('steps').textContent=steps;lastMove=now;}
+  }
+  jumpV-=.22;camera.position.y+=jumpV/60;
+  if(camera.position.y<groundY){camera.position.y=groundY;jumpV=0;}
+  camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;
+  const elapsed=Math.floor((now-startTime)/1000);document.getElementById('time').textContent=String(Math.floor(elapsed/60)).padStart(2,'0')+':'+String(elapsed%60).padStart(2,'0');
+  if(Math.hypot(camera.position.x-exit.x,camera.position.z-exit.z)<1.05){
+   won=true;document.exitPointerLock?.();
+   document.getElementById('panel').innerHTML=`<h1>ESCAPED!</h1><p>🎉 미로 탈출 성공!<br>걸음 수: <b>${steps}</b><br>기록: <b>${document.getElementById('time').textContent}</b></p><button class="btn" onclick="location.reload()">다시 도전하기</button>`;
+   document.getElementById('overlay').style.display='flex';
+  }
+ }
+ gate.rotation.y+=.012;renderer.render(scene,camera);
+}
+requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+</script>
+</body></html>

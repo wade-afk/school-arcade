@@ -1,0 +1,2004 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>수영장 백룸: Poolrooms Echoes</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js 3D Engine -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Creepster&family=Noto+Sans+KR:wght@300;400;700;900&display=swap" rel="stylesheet">
+
+    <style>
+        * {
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #000203;
+            font-family: 'Noto Sans KR', sans-serif;
+            color: #fff;
+        }
+        .creepster-font {
+            font-family: 'Creepster', cursive;
+        }
+        #webgl-container {
+            width: 100vw;
+            height: 100vh;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+        /* Static noise overlay for sanity/fear effect */
+        .horror-vignette {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 10;
+            box-shadow: inset 0 0 140px rgba(0, 2, 5, 0.99);
+            transition: background 0.2s ease, box-shadow 0.3s ease;
+        }
+        .blood-vignette {
+            box-shadow: inset 0 0 180px rgba(220, 0, 0, 0.9) !important;
+            animation: pulse-red 0.5s infinite alternate;
+        }
+        .monster-frenzy-vignette {
+            box-shadow: inset 0 0 200px rgba(255, 30, 0, 0.95) !important;
+            animation: pulse-frenzy 0.3s infinite alternate;
+        }
+        @keyframes pulse-red {
+            0% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+        @keyframes pulse-frenzy {
+            0% { opacity: 0.6; }
+            100% { opacity: 1; }
+        }
+        /* Film grain noise generator */
+        .noise-overlay {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 11;
+            opacity: 0.15;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+        }
+        /* Custom UI Buttons with poolrooms creepy gradient */
+        .horror-btn {
+            background: linear-gradient(180deg, #062e38 0%, #021217 100%);
+            border: 1px solid #0e7490;
+            box-shadow: 0 0 15px rgba(14, 116, 144, 0.4);
+            transition: all 0.2s ease;
+        }
+        .horror-btn:hover {
+            background: linear-gradient(180deg, #085266 0%, #042530 100%);
+            border-color: #06b6d4;
+            box-shadow: 0 0 25px rgba(6, 182, 212, 0.7);
+            transform: translateY(-2px);
+        }
+        /* Mobile Joystick area */
+        #joystick-zone {
+            position: absolute;
+            bottom: 30px;
+            left: 30px;
+            width: 120px;
+            height: 120px;
+            border: 2px solid rgba(22, 78, 99, 0.5);
+            background: rgba(0, 15, 25, 0.5);
+            border-radius: 50%;
+            z-index: 30;
+            display: none;
+        }
+        #joystick-knob {
+            position: absolute;
+            top: 35px;
+            left: 35px;
+            width: 50px;
+            height: 50px;
+            background: rgba(6, 182, 212, 0.6);
+            border: 2px solid #22d3ee;
+            border-radius: 50%;
+            box-shadow: 0 0 10px rgba(34, 211, 238, 0.5);
+        }
+        /* Death overlay */
+        #death-screen {
+            position: absolute;
+            inset: 0;
+            z-index: 100;
+            background: rgba(0, 0, 0, 0.95);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+        }
+        .jumpscare-monster {
+            animation: zoom-scare 0.18s ease-out forwards;
+        }
+        @keyframes zoom-scare {
+            0% { transform: scale(0.2) rotate(-8deg); opacity: 0.1; }
+            50% { transform: scale(1.5) rotate(4deg); opacity: 1; }
+            100% { transform: scale(1.15) rotate(0deg); opacity: 1; }
+        }
+        /* Scanlines Effect */
+        .scanlines {
+            background: linear-gradient(
+                to bottom,
+                rgba(255,255,255,0),
+                rgba(255,255,255,0) 50%,
+                rgba(0, 0, 0, 0.4) 50%,
+                rgba(0, 0, 0, 0.4)
+            );
+            background-size: 100% 4px;
+        }
+        /* YouTube BGM Player */
+        #yt-bgm-container {
+            position: fixed;
+            bottom: 0;
+            right: 0;
+            width: 200px;
+            height: 200px;
+            opacity: 0.01;
+            z-index: -1;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 overflow-hidden">
+
+    <!-- YouTube Player for BGM -->
+    <div id="yt-bgm-container">
+        <div id="youtube-player"></div>
+    </div>
+
+    <!-- 3D WebGL Canvas Container -->
+    <div id="webgl-container"></div>
+
+    <!-- Atmospheric Visual Overlays -->
+    <div id="vignette" class="horror-vignette"></div>
+    <div class="noise-overlay"></div>
+    <div class="scanlines absolute inset-0 pointer-events-none z-10 opacity-30"></div>
+
+    <!-- START MAIN MENU OVERLAY (LOBBY) -->
+    <div id="start-menu" class="absolute inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/95 p-6 backdrop-blur-md">
+        <div class="max-w-md w-full text-center space-y-6">
+            <div class="space-y-2">
+                <p class="text-xs tracking-widest text-cyan-400 font-bold uppercase animate-pulse">Liminal Space Level 37</p>
+                <h1 class="creepster-font text-5xl md:text-7xl text-cyan-500 tracking-wider drop-shadow-[0_5px_15px_rgba(6,182,212,0.8)]">
+                    POOLROOMS
+                </h1>
+                <p class="text-xs text-cyan-200/70 tracking-widest">심연의 수영장 백룸 공포 미로</p>
+            </div>
+
+            <!-- Story Snippet -->
+            <div class="bg-slate-900/80 border border-cyan-900 p-4 rounded-lg text-left text-xs text-zinc-300 space-y-2 leading-relaxed">
+                <p class="text-cyan-400 font-bold"><i class="fa-solid fa-water mr-1"></i> 경고 메시지:</p>
+                <p>칠흑같이 어둡고 울림이 심한 수영장 백룸 미로에 갇혔습니다. 출구 전력 복구를 위해 <strong>3개의 퓨즈</strong>를 찾아 탈출해야 합니다.</p>
+                <p class="text-cyan-300 font-bold"><i class="fa-solid fa-droplet mr-1"></i> 수영장 물 웅덩이 주의:</p>
+                <p class="text-cyan-300">미로 바닥 고인 물 웅덩이에 들어가면 <strong>이동 속도가 20% 둔화</strong>됩니다!</p>
+                <p class="text-red-400 font-bold"><i class="fa-solid fa-skull mr-1"></i> 괴물 광폭화 경고:</p>
+                <p class="text-red-400">아이템을 습득하면 <strong>3초 동안 모든 괴물의 추격 속도가 3배로 대폭 상승</strong>합니다!</p>
+            </div>
+
+            <!-- Controls Info -->
+            <div class="bg-slate-900/60 border border-slate-800 p-3 rounded-lg text-xs grid grid-cols-2 gap-2 text-zinc-400 text-left">
+                <div><span class="text-cyan-400 font-bold">WASD / 방향키</span> : 이동</div>
+                <div><span class="text-cyan-400 font-bold">마우스 / 터치</span> : 시선 전환</div>
+                <div><span class="text-cyan-400 font-bold">F 키 / 버튼</span> : 손전등 켜기/끄기</div>
+                <div><span class="text-cyan-400 font-bold">E 키 / 클릭</span> : 아이템 수집</div>
+            </div>
+
+            <!-- Start Button -->
+            <button id="btn-start" class="horror-btn w-full py-4 rounded-lg text-cyan-200 font-bold text-lg tracking-widest uppercase flex items-center justify-center space-x-2">
+                <i class="fa-solid fa-play text-cyan-400"></i>
+                <span>백룸 수영장 진입하기</span>
+            </button>
+            <p class="text-[10px] text-zinc-500">※ 헤드폰 착용 시 배경음악과 효과음으로 더욱 몰입감 있게 플레이할 수 있습니다.</p>
+        </div>
+    </div>
+
+    <!-- IN-GAME HUD INTERFACE -->
+    <div id="hud-overlay" class="absolute inset-0 z-20 pointer-events-none hidden flex flex-col justify-between p-4 md:p-6">
+        <!-- Top Status Bar -->
+        <div class="flex justify-between items-start">
+            <!-- Left Top: Objective Info & Minimap -->
+            <div class="flex flex-col space-y-2">
+                <!-- Objective Info -->
+                <div class="bg-black/60 border border-cyan-900/80 rounded-xl p-3 backdrop-blur-sm space-y-1">
+                    <div class="text-[10px] text-cyan-400 uppercase font-bold tracking-wider">탈출 목표</div>
+                    <div id="hud-objective" class="text-sm font-bold text-zinc-200 flex items-center gap-2">
+                        <i class="fa-solid fa-bolt text-yellow-400 animate-pulse"></i>
+                        <span>퓨즈 수집: <span id="fuse-count" class="text-yellow-400">0</span> / 3</span>
+                    </div>
+                </div>
+
+                <!-- Realtime Minimap -->
+                <div class="bg-black/75 border border-cyan-900/80 rounded-xl p-2 backdrop-blur-sm shadow-lg w-fit">
+                    <canvas id="minimap-canvas" width="175" height="119" class="rounded border border-cyan-950 block"></canvas>
+                    <div class="flex justify-between items-center text-[9px] text-zinc-400 mt-1.5 px-0.5 font-medium">
+                        <span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400 inline-block"></span>나</span>
+                        <span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-yellow-400 inline-block"></span>퓨즈</span>
+                        <span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-sm bg-emerald-400 inline-block"></span>출구</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Top: BGM Toggle & Heartbeat / Fear Meter -->
+            <div class="flex items-center space-x-2">
+                <!-- BGM Mute/Unmute Button -->
+                <button id="btn-toggle-bgm" class="pointer-events-auto bg-black/60 border border-cyan-900/80 hover:border-cyan-500 rounded-xl p-3 backdrop-blur-sm flex items-center justify-center text-cyan-400 transition" title="BGM 켜기/끄기 (M)">
+                    <i id="bgm-icon" class="fa-solid fa-volume-high text-lg"></i>
+                </button>
+
+                <!-- Heartbeat / Fear Meter -->
+                <div class="bg-black/60 border border-cyan-900/80 rounded-xl p-3 backdrop-blur-sm flex items-center space-x-3">
+                    <div class="text-right">
+                        <div class="text-[10px] text-zinc-400 font-bold uppercase">심장 박동수</div>
+                        <div id="hud-bpm" class="text-lg font-black text-red-500 tracking-wider">72 <span class="text-xs text-zinc-500">BPM</span></div>
+                    </div>
+                    <div class="relative flex items-center justify-center w-8 h-8">
+                        <i id="heart-icon" class="fa-solid fa-heart text-red-600 text-xl animate-ping"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Notification Message Center & Monster Frenzy Gauge -->
+        <div class="self-center text-center space-y-2">
+            <div id="frenzy-banner" class="hidden bg-red-600 text-white font-black px-6 py-2 rounded-full text-sm tracking-widest shadow-[0_0_25px_rgba(255,0,0,1)] animate-bounce border-2 border-yellow-400">
+                ⚠️ WARNING: MONSTER SPEED 3x FRENZY! (<span id="frenzy-timer">3.0</span>s)
+            </div>
+            <div id="water-warning" class="hidden bg-cyan-950/90 text-cyan-300 border border-cyan-500 px-4 py-1.5 rounded-full text-xs font-bold tracking-wider animate-pulse shadow-md">
+                🌊 수영장 물 웅덩이 감속 중! (속도 -20%)
+            </div>
+            <div id="interaction-prompt" class="hidden bg-cyan-950/90 text-cyan-200 border border-cyan-700 px-4 py-2 rounded-full text-xs font-bold tracking-wide backdrop-blur-md shadow-lg animate-bounce">
+                <i class="fa-solid fa-hand-pointer mr-1"></i> [E] 키 또는 터치하여 수집
+            </div>
+            <div id="toast-message" class="opacity-0 transition-opacity duration-300 bg-black/80 border border-zinc-700 text-zinc-200 text-xs px-4 py-2 rounded-lg mt-2">
+                알림 메세지
+            </div>
+        </div>
+
+        <!-- Bottom Controls Bar -->
+        <div class="flex justify-between items-end">
+            <!-- Flashlight Battery Meter -->
+            <div class="bg-black/60 border border-cyan-900/80 rounded-xl p-3 backdrop-blur-sm w-44 space-y-1">
+                <div class="flex justify-between items-center text-[10px] font-bold">
+                    <span class="text-zinc-400 flex items-center gap-1"><i class="fa-solid fa-flashlight text-yellow-400"></i> 손전등 전력</span>
+                    <span id="battery-percent" class="text-yellow-400">100%</span>
+                </div>
+                <div class="w-full bg-zinc-900 rounded-full h-2 overflow-hidden border border-zinc-700">
+                    <div id="battery-bar" class="bg-yellow-400 h-full w-full transition-all duration-300"></div>
+                </div>
+            </div>
+
+            <!-- Mobile Controls Buttons (Touch Devices) -->
+            <div class="pointer-events-auto flex gap-3 md:hidden">
+                <button id="btn-mobile-flashlight" class="w-12 h-12 rounded-full bg-slate-900/80 border border-yellow-600/50 text-yellow-400 flex items-center justify-center text-lg active:scale-95 shadow-lg">
+                    <i class="fa-solid fa-flashlight"></i>
+                </button>
+                <button id="btn-mobile-interact" class="w-12 h-12 rounded-full bg-cyan-900/80 border border-cyan-600/50 text-cyan-200 flex items-center justify-center text-lg active:scale-95 shadow-lg">
+                    <i class="fa-solid fa-hand"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MOBILE TOUCH JOYSTICK CONTAINER -->
+    <div id="joystick-zone">
+        <div id="joystick-knob"></div>
+    </div>
+
+    <!-- DEATH SCREEN (YOU DIE) -->
+    <div id="death-screen">
+        <div class="jumpscare-monster flex flex-col items-center">
+            <!-- 팔척귀신 스타일(챙 넓은 모자, 검은 생머리, 기괴한 미소) 점프스케어 SVG -->
+            <svg class="w-72 h-80 md:w-96 md:h-[26rem] filter drop-shadow-[0_0_45px_rgba(255,0,0,0.9)]" viewBox="0 0 200 250">
+                <defs>
+                    <radialGradient id="paleWomanSkin" cx="50%" cy="48%" r="55%">
+                        <stop offset="0%" stop-color="#f5f3ef"/>
+                        <stop offset="70%" stop-color="#dcd9d2"/>
+                        <stop offset="100%" stop-color="#8c8881"/>
+                    </radialGradient>
+                    <linearGradient id="sunHatGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#d4b8b8"/>
+                        <stop offset="50%" stop-color="#b59494"/>
+                        <stop offset="100%" stop-color="#7a5d5d"/>
+                    </linearGradient>
+                </defs>
+
+                <!-- 챙이 넓은 분홍빛/베이지색 모자 뒷부분 -->
+                <ellipse cx="100" cy="76" rx="86" ry="26" fill="#694d4d" stroke="#2b1d1d" stroke-width="2"/>
+
+                <!-- 어깨 아래로 길게 늘어뜨린 검은 생머리 -->
+                <path d="M 54,78 C 46,120 42,185 45,235 L 155,235 C 158,185 154,120 146,78 Z" fill="#09090b"/>
+
+                <!-- 창백하고 새하얀 여인의 얼굴 윤곽 -->
+                <path d="M 64,85 C 64,55 136,55 136,85 C 137,125 128,162 100,174 C 72,162 63,125 64,85 Z" fill="url(#paleWomanSkin)"/>
+
+                <!-- 모자 크라운(윗부분) 및 앞 챙 음영 -->
+                <path d="M 58,72 C 62,38 138,38 142,72 Z" fill="url(#sunHatGrad)" stroke="#4a3535" stroke-width="2"/>
+                <path d="M 16,76 Q 100,56 184,76 Q 100,92 16,76 Z" fill="url(#sunHatGrad)" stroke="#4a3535" stroke-width="1.5"/>
+                <!-- 모자 오른쪽 리본 장식 -->
+                <path d="M 142,74 L 154,96 L 146,98 L 138,76 Z" fill="#8f6b6b"/>
+
+                <!-- 얼굴 양옆을 감싸는 검은 머리카락 가닥 -->
+                <path d="M 64,76 C 58,115 56,165 60,220 L 72,220 C 68,165 70,115 74,82 Z" fill="#09090b"/>
+                <path d="M 136,76 C 142,115 144,165 140,220 L 128,220 C 132,165 130,115 126,82 Z" fill="#09090b"/>
+                <path d="M 74,76 Q 100,92 126,76 L 126,86 Q 100,100 74,86 Z" fill="#09090b"/>
+
+                <!-- 짙은 다크서클과 섬뜩하게 치켜뜬 검은 눈 -->
+                <ellipse cx="83" cy="110" rx="13" ry="9" fill="#18181b" opacity="0.85"/>
+                <ellipse cx="117" cy="110" rx="13" ry="9" fill="#18181b" opacity="0.85"/>
+                <ellipse cx="83" cy="110" rx="9" ry="5.5" fill="#ffffff"/>
+                <ellipse cx="117" cy="110" rx="9" ry="5.5" fill="#ffffff"/>
+                <circle cx="84" cy="110" r="4.2" fill="#000000"/>
+                <circle cx="116" cy="110" r="4.2" fill="#000000"/>
+
+                <!-- 콧대와 콧구멍 -->
+                <path d="M 100,108 L 96,128 L 104,128 Z" fill="#b8b4ad"/>
+
+                <!-- 귀 끝까지 기괴하게 찢어져 웃는 거대한 입과 드러난 치아 -->
+                <path d="M 68,132 Q 100,164 132,132 Q 124,158 100,160 Q 76,158 68,132 Z" fill="#120404" stroke="#27272a" stroke-width="2.5"/>
+                <path d="M 73,136 Q 100,156 127,136 Q 122,149 100,151 Q 78,149 73,136 Z" fill="#f4f4f5"/>
+                <path d="M 80,139 L 80,147 M 87,142 L 87,150 M 94,144 L 94,151 M 100,144 L 100,151 M 106,144 L 106,151 M 113,142 L 113,150 M 120,139 L 120,147" stroke="#18181b" stroke-width="1.3"/>
+            </svg>
+            <h2 class="creepster-font text-6xl md:text-8xl text-red-600 mt-2 tracking-widest animate-bounce">YOU DIE</h2>
+            <p class="text-zinc-400 text-sm mt-1">기괴한 백룸 괴물에게 사냥당했습니다...</p>
+        </div>
+    </div>
+
+    <!-- ESCAPE VICTORY SCREEN -->
+    <div id="victory-screen" class="absolute inset-0 z-50 bg-slate-950/95 hidden flex flex-col items-center justify-center p-6 text-center">
+        <div class="max-w-md w-full space-y-6">
+            <div class="w-20 h-20 bg-cyan-950 border border-cyan-500/50 rounded-full flex items-center justify-center mx-auto text-cyan-400 text-3xl shadow-[0_0_30px_rgba(6,182,212,0.4)]">
+                <i class="fa-solid fa-door-open"></i>
+            </div>
+            <h2 class="creepster-font text-5xl text-cyan-400 tracking-wider">ESCAPE SUCCESS!</h2>
+            <p class="text-zinc-300 text-sm leading-relaxed">
+                3개의 전원 퓨즈를 찾아 출구 전력을 복구하고 수영장 백룸 탈출에 성공했습니다!
+            </p>
+            <div class="bg-slate-900 border border-slate-800 p-4 rounded-xl space-y-2 text-xs text-zinc-400">
+                <div class="flex justify-between"><span>탈출 시간:</span> <span id="final-time" class="text-cyan-400 font-bold">00:00</span></div>
+                <div class="flex justify-between"><span>최고 심장 박동:</span> <span id="max-bpm" class="text-red-400 font-bold">160 BPM</span></div>
+            </div>
+            <button id="btn-victory-restart" class="w-full py-4 rounded-lg bg-cyan-900 border border-cyan-600 text-cyan-100 font-bold tracking-widest uppercase hover:bg-cyan-800 transition">
+                메인 화면으로
+            </button>
+        </div>
+    </div>
+
+    <!-- YouTube IFrame API & Game Script -->
+    <script>
+        // --- YOUTUBE BGM CONTROLLER & FALLBACK SYNTH ---
+        const YOUTUBE_VIDEO_ID = 'tng9-olBJyk';
+        let ytPlayer = null;
+        let isYtReady = false;
+        let isYtPlaying = false;
+        let isBgmMuted = false;
+
+        // Load YouTube IFrame Player API asynchronously
+        const tag = document.createElement('script');
+        tag.src = "https://www.youtube.com/iframe_api";
+        const firstScriptTag = document.getElementsByTagName('script')[0];
+        firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+
+        function onYouTubeIframeAPIReady() {
+            try {
+                const playerVars = {
+                    'autoplay': 0,
+                    'controls': 0,
+                    'disablekb': 1,
+                    'fs': 0,
+                    'loop': 1,
+                    'playlist': YOUTUBE_VIDEO_ID,
+                    'modestbranding': 1,
+                    'playsinline': 1
+                };
+                if (window.location.origin && window.location.origin !== 'null') {
+                    playerVars.origin = window.location.origin;
+                }
+
+                ytPlayer = new YT.Player('youtube-player', {
+                    height: '200',
+                    width: '200',
+                    videoId: YOUTUBE_VIDEO_ID,
+                    playerVars: playerVars,
+                    events: {
+                        'onReady': onPlayerReady,
+                        'onStateChange': onPlayerStateChange,
+                        'onError': onPlayerError
+                    }
+                });
+            } catch (e) {
+                console.warn("YouTube API 로드 실패, 내장 BGM으로 전환합니다.");
+            }
+        }
+
+        function onPlayerReady(event) {
+            isYtReady = true;
+            ytPlayer.setVolume(60);
+        }
+
+        function onPlayerStateChange(event) {
+            if (event.data === YT.PlayerState.PLAYING) {
+                isYtPlaying = true;
+                audioSys.stopFallbackBgm();
+            } else if (event.data === YT.PlayerState.ENDED) {
+                ytPlayer.playVideo();
+            }
+        }
+
+        function onPlayerError(event) {
+            console.warn("YouTube 영상 재생 오류 (코드:", event.data, "), 내장 BGM을 재생합니다.");
+            isYtPlaying = false;
+            if (gameState === 'PLAYING' && !isBgmMuted) {
+                audioSys.startFallbackBgm();
+            }
+        }
+
+        function playBgm() {
+            if (isBgmMuted) return;
+
+            if (isYtReady && ytPlayer && typeof ytPlayer.playVideo === 'function') {
+                ytPlayer.playVideo();
+                setTimeout(() => {
+                    if (!isYtPlaying && gameState === 'PLAYING' && !isBgmMuted) {
+                        audioSys.startFallbackBgm();
+                    }
+                }, 1500);
+            } else {
+                audioSys.startFallbackBgm();
+            }
+        }
+
+        function pauseBgm() {
+            if (isYtReady && ytPlayer && typeof ytPlayer.pauseVideo === 'function') {
+                ytPlayer.pauseVideo();
+            }
+            isYtPlaying = false;
+            audioSys.stopFallbackBgm();
+        }
+
+        function toggleBgmMute() {
+            const icon = document.getElementById('bgm-icon');
+            if (isBgmMuted) {
+                isBgmMuted = false;
+                if (isYtReady && ytPlayer) ytPlayer.unMute();
+                playBgm();
+                icon.className = 'fa-solid fa-volume-high text-lg text-cyan-400';
+                showToast("BGM 켜짐");
+            } else {
+                isBgmMuted = true;
+                if (isYtReady && ytPlayer) ytPlayer.mute();
+                audioSys.stopFallbackBgm();
+                icon.className = 'fa-solid fa-volume-xmark text-lg text-zinc-500';
+                showToast("BGM 음소거");
+            }
+        }
+
+        // --- WEB AUDIO SYNTHESIZER FOR HORROR SFX & FALLBACK BGM ---
+        class HorrorAudioSystem {
+            constructor() {
+                this.ctx = null;
+                this.heartRate = 72;
+                this.heartTimer = null;
+                this.bgmNodes = [];
+                this.hummingTimer = null;
+                this.pulseTimer = null;
+                this.isFallbackPlaying = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                    this.scheduleHeartbeat();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            // 수영장 공간감(에코/리버브) 임펄스 응답 생성기
+            createPoolReverb() {
+                const sampleRate = this.ctx.sampleRate;
+                const length = sampleRate * 2.8;
+                const impulse = this.ctx.createBuffer(2, length, sampleRate);
+                for (let channel = 0; channel < 2; channel++) {
+                    const channelData = impulse.getChannelData(channel);
+                    for (let i = 0; i < length; i++) {
+                        channelData[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, 2.2);
+                    }
+                }
+                const convolver = this.ctx.createConvolver();
+                convolver.buffer = impulse;
+                return convolver;
+            }
+
+            // 실제 사람 목소리 질감의 콧소리 허밍 BGM
+            startFallbackBgm() {
+                if (!this.ctx || this.isFallbackPlaying || isBgmMuted) return;
+                this.isFallbackPlaying = true;
+
+                const masterGain = this.ctx.createGain();
+                masterGain.gain.setValueAtTime(0.45, this.ctx.currentTime);
+                masterGain.connect(this.ctx.destination);
+
+                const reverb = this.createPoolReverb();
+                const reverbGain = this.ctx.createGain();
+                reverbGain.gain.setValueAtTime(0.65, this.ctx.currentTime);
+                reverb.connect(reverbGain);
+                reverbGain.connect(masterGain);
+
+                const subOsc = this.ctx.createOscillator();
+                const subGain = this.ctx.createGain();
+                subOsc.type = 'sine';
+                subOsc.frequency.setValueAtTime(55.0, this.ctx.currentTime);
+                subGain.gain.setValueAtTime(0.08, this.ctx.currentTime);
+                subOsc.connect(subGain);
+                subGain.connect(masterGain);
+                subOsc.start();
+                this.bgmNodes.push(subOsc);
+
+                const formant1 = this.ctx.createBiquadFilter();
+                formant1.type = 'bandpass';
+                formant1.frequency.setValueAtTime(280, this.ctx.currentTime);
+                formant1.Q.setValueAtTime(4.5, this.ctx.currentTime);
+
+                const formant2 = this.ctx.createBiquadFilter();
+                formant2.type = 'bandpass';
+                formant2.frequency.setValueAtTime(920, this.ctx.currentTime);
+                formant2.Q.setValueAtTime(5.5, this.ctx.currentTime);
+
+                const formant3 = this.ctx.createBiquadFilter();
+                formant3.type = 'bandpass';
+                formant3.frequency.setValueAtTime(2450, this.ctx.currentTime);
+                formant3.Q.setValueAtTime(6.0, this.ctx.currentTime);
+
+                const vocalWarmthFilter = this.ctx.createBiquadFilter();
+                vocalWarmthFilter.type = 'lowpass';
+                vocalWarmthFilter.frequency.setValueAtTime(1150, this.ctx.currentTime);
+
+                formant1.connect(vocalWarmthFilter);
+                formant2.connect(vocalWarmthFilter);
+                formant3.connect(vocalWarmthFilter);
+
+                vocalWarmthFilter.connect(masterGain);
+                vocalWarmthFilter.connect(reverb);
+
+                const real = new Float32Array([0, 0.85, 0.45, 0.25, 0.12, 0.05, 0.02, 0.01]);
+                const imag = new Float32Array(real.length);
+                const glottalWave = this.ctx.createPeriodicWave(real, imag);
+
+                const breathBufferSize = this.ctx.sampleRate * 4;
+                const breathBuffer = this.ctx.createBuffer(1, breathBufferSize, this.ctx.sampleRate);
+                const breathData = breathBuffer.getChannelData(0);
+                for (let i = 0; i < breathBufferSize; i++) {
+                    breathData[i] = Math.random() * 2 - 1;
+                }
+
+                const stepTime = 0.23;
+
+                const rhythmPattern = [
+                    { freq: 220.00, len: 1.2, accent: true,  detune: -12 },
+                    { freq: 0,      len: 0.8, accent: false, detune: 0 },
+                    { freq: 233.08, len: 1.8, accent: true,  detune: -18 },
+                    { freq: 0,      len: 0.6, accent: false, detune: 0 },
+                    { freq: 220.00, len: 0.9, accent: false, detune: -8 },
+                    { freq: 185.00, len: 2.8, accent: true,  detune: -25 },
+                    { freq: 0,      len: 1.2, accent: false, detune: 0 },
+
+                    { freq: 207.65, len: 0.8, accent: true,  detune: -10 },
+                    { freq: 220.00, len: 0.8, accent: false, detune: -15 },
+                    { freq: 0,      len: 0.4, accent: false, detune: 0 },
+                    { freq: 246.94, len: 1.6, accent: true,  detune: -20 },
+                    { freq: 233.08, len: 2.4, accent: false, detune: -30 },
+                    { freq: 0,      len: 1.5, accent: false, detune: 0 },
+
+                    { freq: 174.61, len: 1.4, accent: true,  detune: -14 },
+                    { freq: 0,      len: 0.5, accent: false, detune: 0 },
+                    { freq: 164.81, len: 1.2, accent: false, detune: -18 },
+                    { freq: 155.56, len: 3.4, accent: true,  detune: -35 },
+                    { freq: 0,      len: 1.8, accent: false, detune: 0 }
+                ];
+
+                let beatStep = 0;
+                const playLowfiPulse = () => {
+                    if (!this.isFallbackPlaying || isBgmMuted) return;
+                    const now = this.ctx.currentTime;
+
+                    if (beatStep === 0 || beatStep === 3) {
+                        const kickOsc = this.ctx.createOscillator();
+                        const kickGain = this.ctx.createGain();
+                        kickOsc.type = 'sine';
+                        kickOsc.frequency.setValueAtTime(68, now);
+                        kickOsc.frequency.exponentialRampToValueAtTime(26, now + 0.35);
+
+                        kickGain.gain.setValueAtTime(0.18, now);
+                        kickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+                        kickOsc.connect(kickGain);
+                        kickGain.connect(masterGain);
+                        kickOsc.start(now);
+                        kickOsc.stop(now + 0.36);
+                    }
+
+                    beatStep = (beatStep + 1) % 5;
+                    this.pulseTimer = setTimeout(playLowfiPulse, stepTime * 2.5 * 1000);
+                };
+                playLowfiPulse();
+
+                let step = 0;
+                const playHumNote = () => {
+                    if (!this.isFallbackPlaying || isBgmMuted) return;
+
+                    const note = rhythmPattern[step];
+                    const durationSec = note.len * stepTime;
+                    const now = this.ctx.currentTime;
+
+                    if (note.freq > 0) {
+                        const voiceOsc = this.ctx.createOscillator();
+                        const doubleOsc = this.ctx.createOscillator();
+                        const noteGain = this.ctx.createGain();
+
+                        voiceOsc.setPeriodicWave(glottalWave);
+                        doubleOsc.setPeriodicWave(glottalWave);
+
+                        const startFreq = note.accent ? note.freq * 0.90 : note.freq * 0.96;
+                        voiceOsc.frequency.setValueAtTime(startFreq, now);
+                        voiceOsc.frequency.exponentialRampToValueAtTime(note.freq, now + 0.16);
+
+                        doubleOsc.frequency.setValueAtTime(startFreq * 1.003, now);
+                        doubleOsc.frequency.exponentialRampToValueAtTime(note.freq * 1.003, now + 0.16);
+
+                        voiceOsc.detune.setValueAtTime(0, now);
+                        voiceOsc.detune.linearRampToValueAtTime(note.detune || -15, now + durationSec);
+                        doubleOsc.detune.setValueAtTime(4, now);
+                        doubleOsc.detune.linearRampToValueAtTime((note.detune || -15) - 4, now + durationSec);
+
+                        const vibrato = this.ctx.createOscillator();
+                        const vibratoGain = this.ctx.createGain();
+                        vibrato.frequency.setValueAtTime(4.8 + Math.random() * 0.6, now);
+                        vibratoGain.gain.setValueAtTime(0.5, now);
+                        vibratoGain.gain.linearRampToValueAtTime(4.2, now + durationSec * 0.5);
+                        vibrato.connect(vibratoGain);
+                        vibratoGain.connect(voiceOsc.frequency);
+                        vibratoGain.connect(doubleOsc.frequency);
+
+                        const breathSource = this.ctx.createBufferSource();
+                        breathSource.buffer = breathBuffer;
+                        const breathFilter = this.ctx.createBiquadFilter();
+                        breathFilter.type = 'bandpass';
+                        breathFilter.frequency.setValueAtTime(750, now);
+                        breathFilter.Q.setValueAtTime(2.5, now);
+                        const breathGain = this.ctx.createGain();
+                        breathGain.gain.setValueAtTime(0.001, now);
+                        breathGain.gain.linearRampToValueAtTime(note.accent ? 0.045 : 0.025, now + 0.12);
+                        breathGain.gain.exponentialRampToValueAtTime(0.001, now + durationSec * 0.95);
+
+                        breathSource.connect(breathFilter);
+                        breathFilter.connect(breathGain);
+                        breathGain.connect(vocalWarmthFilter);
+
+                        const peakVol = note.accent ? 0.72 : 0.48;
+                        noteGain.gain.setValueAtTime(0.001, now);
+                        noteGain.gain.linearRampToValueAtTime(peakVol, now + 0.13);
+                        noteGain.gain.setValueAtTime(peakVol * 0.88, now + durationSec * 0.65);
+                        noteGain.gain.exponentialRampToValueAtTime(0.001, now + durationSec * 0.98);
+
+                        voiceOsc.connect(noteGain);
+                        doubleOsc.connect(noteGain);
+                        noteGain.connect(formant1);
+                        noteGain.connect(formant2);
+                        noteGain.connect(formant3);
+
+                        voiceOsc.start(now);
+                        doubleOsc.start(now);
+                        vibrato.start(now);
+                        breathSource.start(now, Math.random() * 2, durationSec);
+
+                        voiceOsc.stop(now + durationSec);
+                        doubleOsc.stop(now + durationSec);
+                        vibrato.stop(now + durationSec);
+                    }
+
+                    step = (step + 1) % rhythmPattern.length;
+                    this.hummingTimer = setTimeout(playHumNote, durationSec * 1000);
+                };
+
+                playHumNote();
+            }
+
+            stopFallbackBgm() {
+                if (!this.isFallbackPlaying) return;
+                this.isFallbackPlaying = false;
+                if (this.hummingTimer) {
+                    clearTimeout(this.hummingTimer);
+                    this.hummingTimer = null;
+                }
+                if (this.pulseTimer) {
+                    clearTimeout(this.pulseTimer);
+                    this.pulseTimer = null;
+                }
+                this.bgmNodes.forEach(node => {
+                    try {
+                        if (node.stop) node.stop();
+                        if (node.disconnect) node.disconnect();
+                    } catch (e) {}
+                });
+                this.bgmNodes = [];
+            }
+            // 물방울 소리 기능은 비활성화했습니다.
+
+
+            scheduleHeartbeat() {
+                if (!this.ctx) return;
+                
+                const playBeat = () => {
+                    if (this.ctx && this.ctx.state === 'running' && gameState === 'PLAYING') {
+                        const now = this.ctx.currentTime;
+                        this.triggerBeatPulse(now, 60, 0.25);
+                        this.triggerBeatPulse(now + 0.12, 45, 0.18);
+                    }
+                    const interval = (60 / this.heartRate) * 1000;
+                    this.heartTimer = setTimeout(playBeat, interval);
+                };
+                playBeat();
+            }
+
+            triggerBeatPulse(time, freq, duration) {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, time);
+                osc.frequency.exponentialRampToValueAtTime(10, time + duration);
+
+                gain.gain.setValueAtTime(0.35, time);
+                gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc.start(time);
+                osc.stop(time + duration);
+            }
+
+            playFlashlightClick() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(1100, now);
+                osc.frequency.exponentialRampToValueAtTime(150, now + 0.05);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.05);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.05);
+            }
+
+            playItemPickupScreamSound() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(200, now);
+                osc.frequency.linearRampToValueAtTime(800, now + 0.15);
+                osc.frequency.linearRampToValueAtTime(300, now + 0.4);
+
+                gain.gain.setValueAtTime(0.4, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.4);
+            }
+
+            playJumpscareSound() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const bufferSize = this.ctx.sampleRate * 0.9;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(1400, now);
+                filter.Q.setValueAtTime(2.5, now);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(1.0, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.9);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                noise.start(now);
+            }
+
+            setHeartRate(bpm) {
+                this.heartRate = Math.min(Math.max(bpm, 60), 170);
+            }
+        }
+
+        const audioSys = new HorrorAudioSystem();
+
+        // Authentic Poolrooms Grid Layout (25x17)
+        // 1 = Wall, 0 = Corridor, 2 = Fuse, 3 = Battery, 4 = Exit, 5 = Water Puddle, 9 = Start
+        const MAP_GRID = [
+            [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+            [1, 9, 0, 0, 1, 0, 5, 5, 0, 1, 0, 0, 0, 0, 0, 1, 2, 0, 0, 5, 5, 0, 0, 0, 1],
+            [1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0, 1],
+            [1, 0, 1, 0, 5, 5, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 3, 1, 0, 1],
+            [1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 0, 1, 0, 1],
+            [1, 0, 0, 0, 0, 1, 0, 0, 5, 5, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1],
+            [1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1],
+            [1, 3, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 2, 0, 1, 0, 5, 5, 0, 0, 0, 0, 0, 1],
+            [1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1],
+            [1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1],
+            [1, 0, 1, 0, 1, 1, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1],
+            [1, 0, 0, 0, 1, 2, 0, 0, 1, 0, 0, 5, 5, 0, 0, 0, 1, 0, 1, 3, 1, 0, 0, 0, 1],
+            [1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1],
+            [1, 0, 0, 5, 5, 0, 1, 0, 0, 0, 0, 4, 0, 0, 0, 0, 1, 0, 0, 5, 5, 0, 0, 0, 1],
+            [1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1],
+            [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+            [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+        ];
+        const CELL_SIZE = 4;
+
+        let scene, camera, renderer, flashlight, ambientLight;
+        let mapWalls = [], interactables = [], waterPuddles = [];
+        let monsterEntities = [];
+        let gameState = 'MENU';
+        let startTime = 0;
+        let maxBpmReached = 72;
+
+        const moveState = { forward: false, backward: false, left: false, right: false };
+        let flashlightOn = true;
+        let batteryLevel = 100;
+        let collectedFuses = 0;
+        const TOTAL_FUSES = 3;
+
+        let monsterFrenzyTimer = 0;
+        const BASE_PLAYER_SPEED = 4.94; 
+        let screenShakeIntensity = 0;
+        let isPlayerInWater = false;
+
+        // Clean Pool Tile Texture Generator
+        function createPoolTileTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#649ba3';
+            ctx.fillRect(0, 0, 256, 256);
+
+            ctx.strokeStyle = '#005b66';
+            ctx.lineWidth = 4;
+            
+            const tileSize = 32;
+            for (let x = 0; x <= 256; x += tileSize) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, 256);
+                ctx.stroke();
+            }
+            for (let y = 0; y <= 256; y += tileSize) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(256, y);
+                ctx.stroke();
+            }
+
+            for (let i = 0; i < 700; i++) {
+                ctx.fillStyle = 'rgba(0, 60, 60, 0.12)';
+                ctx.fillRect(Math.random() * 256, Math.random() * 256, 4, 4);
+            }
+
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        function initThreeScene() {
+            const container = document.getElementById('webgl-container');
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x000a0d, 0.11);
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 120);
+            
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            flashlight = new THREE.SpotLight(0xcdeff0, 2.2, 17, Math.PI / 5.5, 0.5, 1);
+            flashlight.castShadow = true;
+            flashlight.shadow.mapSize.width = 1024;
+            flashlight.shadow.mapSize.height = 1024;
+            camera.add(flashlight);
+            flashlight.position.set(0, 0, 0.1);
+            flashlight.target = camera;
+            scene.add(camera);
+
+            ambientLight = new THREE.AmbientLight(0x02161b, 0.25);
+            scene.add(ambientLight);
+
+            buildPoolroomsEnvironment();
+        }
+
+        function buildPoolroomsEnvironment() {
+            mapWalls.forEach(wall => scene.remove(wall));
+            interactables.forEach(item => scene.remove(item));
+            monsterEntities.forEach(m => scene.remove(m));
+            waterPuddles.forEach(p => scene.remove(p));
+            mapWalls = [];
+            interactables = [];
+            monsterEntities = [];
+            waterPuddles = [];
+
+            const poolTileTex = createPoolTileTexture();
+            poolTileTex.wrapS = THREE.RepeatWrapping;
+            poolTileTex.wrapT = THREE.RepeatWrapping;
+
+            const wallTexture = poolTileTex.clone();
+            wallTexture.repeat.set(1, 1);
+
+            const floorTexture = poolTileTex.clone();
+            floorTexture.repeat.set(25, 17);
+
+            const wallMaterial = new THREE.MeshStandardMaterial({
+                map: wallTexture,
+                roughness: 0.3,
+                metalness: 0.1
+            });
+
+            const floorMaterial = new THREE.MeshStandardMaterial({
+                map: floorTexture,
+                roughness: 0.25,
+                color: 0x51abb5
+            });
+
+            const wallGeometry = new THREE.BoxGeometry(CELL_SIZE, 4.4, CELL_SIZE);
+
+            const floorGeo = new THREE.PlaneGeometry(100, 68);
+            const floorMesh = new THREE.Mesh(floorGeo, floorMaterial);
+            floorMesh.rotation.x = -Math.PI / 2;
+            floorMesh.position.set(48, 0, 32);
+            scene.add(floorMesh);
+
+            const ceilingMesh = new THREE.Mesh(floorGeo, wallMaterial);
+            ceilingMesh.rotation.x = Math.PI / 2;
+            ceilingMesh.position.set(48, 4.4, 32);
+            scene.add(ceilingMesh);
+
+            for (let r = 0; r < MAP_GRID.length; r++) {
+                for (let c = 0; c < MAP_GRID[r].length; c++) {
+                    const cell = MAP_GRID[r][c];
+                    const x = c * CELL_SIZE;
+                    const z = r * CELL_SIZE;
+
+                    if (cell === 1) {
+                        const wall = new THREE.Mesh(wallGeometry, wallMaterial);
+                        wall.position.set(x, 2.2, z);
+                        wall.castShadow = true;
+                        wall.receiveShadow = true;
+                        scene.add(wall);
+                        mapWalls.push(wall);
+                    } else if (cell === 9) {
+                        camera.position.set(x, 1.6, z);
+                    } else if (cell === 2) {
+                        spawnItem(x, z, 'fuse');
+                    } else if (cell === 3) {
+                        spawnItem(x, z, 'battery');
+                    } else if (cell === 4) {
+                        spawnExitGate(x, z);
+                    } else if (cell === 5) {
+                        spawnWaterPuddle(x, z);
+                    }
+                }
+            }
+
+            // 지상의 4마리 괴물 스폰
+            spawnMonsterEntity(12, 12, 'stalker_red', 0xff0000); // 시작 위치에서 조금 떨어진 복도에 배치
+            spawnMonsterEntity(20, 60, 'stalker_crimson', 0x990000);
+            spawnMonsterEntity(88, 12, 'stalker_yellow', 0xfacc15);
+            spawnMonsterEntity(48, 36, 'stalker_dark', 0xff3300);
+        }
+
+        function spawnWaterPuddle(x, z) {
+            const puddleGeo = new THREE.PlaneGeometry(CELL_SIZE, CELL_SIZE);
+            const puddleMat = new THREE.MeshStandardMaterial({
+                color: 0x06b6d4,
+                roughness: 0.05,
+                metalness: 0.8,
+                transparent: true,
+                opacity: 0.65
+            });
+            const puddleMesh = new THREE.Mesh(puddleGeo, puddleMat);
+            puddleMesh.rotation.x = -Math.PI / 2;
+            puddleMesh.position.set(x, 0.02, z);
+            scene.add(puddleMesh);
+
+            waterPuddles.push(puddleMesh);
+        }
+
+        function spawnItem(x, z, type) {
+            const group = new THREE.Group();
+            group.position.set(x, 0.8, z);
+
+            if (type === 'fuse') {
+                const geo = new THREE.CylinderGeometry(0.12, 0.12, 0.4, 12);
+                const mat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.3, metalness: 0.8, emissive: 0x443300 });
+                const mesh = new THREE.Mesh(geo, mat);
+                group.add(mesh);
+                group.userData = { type: 'fuse', collected: false };
+            } else if (type === 'battery') {
+                const geo = new THREE.BoxGeometry(0.2, 0.35, 0.2);
+                const mat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.4 });
+                const mesh = new THREE.Mesh(geo, mat);
+                group.add(mesh);
+                group.userData = { type: 'battery', collected: false };
+            }
+
+            const pointLight = new THREE.PointLight(type === 'fuse' ? 0xeab308 : 0x22c55e, 0.8, 2);
+            pointLight.position.set(0, 0.3, 0);
+            group.add(pointLight);
+
+            scene.add(group);
+            interactables.push(group);
+        }
+
+        let exitGateMesh = null;
+        function spawnExitGate(x, z) {
+            const frameGeo = new THREE.BoxGeometry(2.5, 3.2, 0.2);
+            const mat = new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.4 });
+            exitGateMesh = new THREE.Mesh(frameGeo, mat);
+            exitGateMesh.position.set(x, 1.6, z);
+            
+            const signGeo = new THREE.PlaneGeometry(1.2, 0.4);
+            const signMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+            const sign = new THREE.Mesh(signGeo, signMat);
+            sign.position.set(0, 1.2, 0.12);
+            exitGateMesh.add(sign);
+
+            scene.add(exitGateMesh);
+        }
+
+        // 팔척귀신 스타일(새하얀 피부, 짙은 눈화장, 귀 끝까지 기괴하게 찢어져 웃는 입) 3D 얼굴 텍스처
+        let sharedCreepyFaceTex = null;
+        function createCreepyFaceTexture() {
+            if (sharedCreepyFaceTex) return sharedCreepyFaceTex;
+
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            // 1. 새하얗고 창백한 피부 배경
+            const skinGrad = ctx.createRadialGradient(256, 230, 50, 256, 256, 260);
+            skinGrad.addColorStop(0, '#f5f3ef');
+            skinGrad.addColorStop(0.7, '#dedbd4');
+            skinGrad.addColorStop(1, '#9c9890');
+            ctx.fillStyle = skinGrad;
+            ctx.fillRect(0, 0, 512, 512);
+
+            // 양옆 머리카락이 얼굴 가장자리를 덮는 음영
+            ctx.fillStyle = '#09090b';
+            ctx.fillRect(0, 0, 125, 512);
+            ctx.fillRect(387, 0, 125, 512);
+
+            // 2. 짙은 다크서클과 섬뜩하게 치켜뜬 눈
+            const drawCreepyEye = (cx, cy) => {
+                const darkGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, 44);
+                darkGrad.addColorStop(0, '#09090b');
+                darkGrad.addColorStop(0.65, 'rgba(24, 24, 27, 0.85)');
+                darkGrad.addColorStop(1, 'rgba(24, 24, 27, 0)');
+                ctx.fillStyle = darkGrad;
+                ctx.beginPath();
+                ctx.ellipse(cx, cy, 42, 28, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.ellipse(cx, cy, 26, 15, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#000000';
+                ctx.beginPath();
+                ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(cx - 4, cy - 4, 3, 0, Math.PI * 2);
+                ctx.fill();
+            };
+
+            drawCreepyEye(195, 200);
+            drawCreepyEye(317, 200);
+
+            // 3. 콧대 음영
+            ctx.fillStyle = 'rgba(130, 125, 118, 0.6)';
+            ctx.beginPath();
+            ctx.moveTo(256, 195);
+            ctx.lineTo(244, 265);
+            ctx.lineTo(268, 265);
+            ctx.closePath();
+            ctx.fill();
+
+            // 4. 귀 끝까지 기괴하게 찢어져 웃는 거대한 입
+            ctx.fillStyle = '#120404';
+            ctx.strokeStyle = '#1f1b1b';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(155, 290);
+            ctx.quadraticCurveTo(256, 385, 357, 290);
+            ctx.quadraticCurveTo(335, 365, 256, 372);
+            ctx.quadraticCurveTo(177, 365, 155, 290);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // 5. 촘촘하고 하얀 치아
+            ctx.fillStyle = '#f4f4f5';
+            ctx.beginPath();
+            ctx.moveTo(172, 304);
+            ctx.quadraticCurveTo(256, 364, 340, 304);
+            ctx.quadraticCurveTo(324, 344, 256, 348);
+            ctx.quadraticCurveTo(188, 344, 172, 304);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.strokeStyle = '#18181b';
+            ctx.lineWidth = 3;
+            for (let tx = 188; tx <= 324; tx += 17) {
+                ctx.beginPath();
+                ctx.moveTo(tx, 316);
+                ctx.lineTo(tx, 346);
+                ctx.stroke();
+            }
+
+            sharedCreepyFaceTex = new THREE.CanvasTexture(canvas);
+            return sharedCreepyFaceTex;
+        }
+
+        // 기이하게 몸통, 팔(2개), 다리(2개)가 늘어난 팔척귀신 스타일 괴물 생성
+        function spawnMonsterEntity(x, z, variant, eyeHexColor) {
+            const monster = new THREE.Group();
+
+            // 창백하고 새하얀 피부 재질
+            const paleSkinMat = new THREE.MeshStandardMaterial({
+                color: 0xe6e2da,
+                roughness: 0.45,
+                metalness: 0.05
+            });
+            // 헐렁한 흰색 원피스 재질
+            const whiteDressMat = new THREE.MeshStandardMaterial({
+                color: 0xd6d2c9,
+                roughness: 0.85,
+                side: THREE.DoubleSide
+            });
+            // 칠흑같이 검은 머리카락 재질
+            const blackHairMat = new THREE.MeshStandardMaterial({
+                color: 0x09090b,
+                roughness: 0.75
+            });
+            // 챙이 넓은 옅은 분홍빛 모자 재질
+            const hatMat = new THREE.MeshStandardMaterial({
+                color: 0xb59494,
+                roughness: 0.8,
+                side: THREE.DoubleSide
+            });
+
+            // 1. 기이하게 길고 앙상한 다리 2개와 맨발
+            const legs = [];
+            for (let l = 0; l < 2; l++) {
+                const side = l === 0 ? -1 : 1;
+                const legGroup = new THREE.Group();
+                legGroup.position.set(side * 0.14, 1.38, 0);
+
+                // 비정상적으로 긴 허벅지 + 종아리
+                const legMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.042, 1.38, 10), paleSkinMat);
+                legMesh.position.y = -0.69;
+                legGroup.add(legMesh);
+
+                // 맨발
+                const footMesh = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.25), paleSkinMat);
+                footMesh.position.set(0, -1.36, 0.06);
+                legGroup.add(footMesh);
+
+                monster.add(legGroup);
+                legs.push(legGroup);
+            }
+
+            // 2. 기이하게 길게 늘어진 흰색 민소매 원피스 몸통
+            const dressGeo = new THREE.CylinderGeometry(0.19, 0.27, 2.38, 16);
+            const dressMesh = new THREE.Mesh(dressGeo, whiteDressMat);
+            dressMesh.scale.set(1.0, 1.0, 0.72);
+            dressMesh.position.set(0, 2.26, 0);
+            monster.add(dressMesh);
+
+            // 비정상적으로 길게 늘어난 목
+            const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.08, 0.36, 10), paleSkinMat);
+            neckMesh.position.set(0, 3.56, 0);
+            monster.add(neckMesh);
+
+            // 3. 바닥 근처까지 기괴하게 늘어진 양팔 2개와 긴 손가락
+            const arms = [];
+            for (let i = 0; i < 2; i++) {
+                const side = i === 0 ? -1 : 1;
+                const armGroup = new THREE.Group();
+                armGroup.position.set(side * 0.22, 3.36, 0);
+
+                // 위팔
+                const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.042, 1.32, 8), paleSkinMat);
+                upperArm.position.set(side * 0.03, -0.66, 0);
+                upperArm.rotation.z = side * 0.05;
+                armGroup.add(upperArm);
+
+                // 아래팔
+                const lowerArm = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.03, 1.38, 8), paleSkinMat);
+                lowerArm.position.set(side * 0.06, -1.96, 0.07);
+                lowerArm.rotation.x = -0.1;
+                armGroup.add(lowerArm);
+
+                // 손바닥과 기괴하게 긴 5개의 손가락
+                const palm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.1), paleSkinMat);
+                palm.position.set(side * 0.06, -2.68, 0.13);
+                armGroup.add(palm);
+
+                for (let f = 0; f < 5; f++) {
+                    const finger = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.004, 0.22, 5), paleSkinMat);
+                    finger.position.set(side * 0.06 + (f - 2) * 0.013, -2.84, 0.14 + (f === 0 ? 0.03 : 0));
+                    finger.rotation.x = -0.22;
+                    finger.rotation.z = -side * 0.16;
+                    armGroup.add(finger);
+                }
+
+                monster.add(armGroup);
+                arms.push(armGroup);
+            }
+
+            // 4. 머리, 긴 검은 생머리, 챙이 넓은 분홍빛 모자
+            const headGroup = new THREE.Group();
+            headGroup.position.set(0, 3.84, 0.04);
+
+            const faceGeo = new THREE.SphereGeometry(0.22, 24, 24);
+            faceGeo.scale(0.84, 1.18, 0.88);
+            const faceMat = new THREE.MeshStandardMaterial({
+                map: createCreepyFaceTexture(),
+                roughness: 0.4,
+                emissive: 0x22201e,
+                emissiveIntensity: 0.35
+            });
+            const headMesh = new THREE.Mesh(faceGeo, faceMat);
+            headMesh.rotation.y = -Math.PI / 2;
+            headGroup.add(headMesh);
+
+            // 어깨 아래까지 늘어뜨린 긴 검은 생머리
+            const backHairGeo = new THREE.CylinderGeometry(0.21, 0.27, 1.15, 16, 1, true, Math.PI * 0.45, Math.PI * 1.1);
+            const backHair = new THREE.Mesh(backHairGeo, blackHairMat);
+            backHair.position.set(0, -0.34, -0.02);
+            headGroup.add(backHair);
+
+            // 챙이 넓은 옅은 분홍빛 모자
+            const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.23, 0.16, 20), hatMat);
+            hatCrown.position.set(0, 0.21, -0.01);
+            headGroup.add(hatCrown);
+
+            const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.58, 0.015, 28), hatMat);
+            hatBrim.position.set(0, 0.14, 0.01);
+            hatBrim.rotation.x = -0.08;
+            headGroup.add(hatBrim);
+
+            // 모자 옆으로 늘어진 리본
+            const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.32, 0.015), hatMat);
+            ribbon.position.set(0.32, 0.0, 0.04);
+            ribbon.rotation.z = 0.25;
+            headGroup.add(ribbon);
+
+            monster.add(headGroup);
+
+            // 스산한 조명 효과
+            const faceSpotLight = new THREE.PointLight(0xf5f0e6, 1.35, 5.0);
+            faceSpotLight.position.set(0, 3.7, 0.8);
+            monster.add(faceSpotLight);
+
+            const auraLight = new THREE.PointLight(eyeHexColor, 1.25, 7.0);
+            auraLight.position.set(0, 2.3, 0.2);
+            monster.add(auraLight);
+
+            monster.position.set(x, 0, z);
+            // 괴물 기본 추격 속도를 플레이어 기본 속도(4.94)의 85%로 설정
+            const baseChaseSpeed = (BASE_PLAYER_SPEED * 0.85) / 60;
+
+            monster.userData = {
+                variant: variant,
+                baseChaseSpeed: baseChaseSpeed,
+                chaseSpeed: baseChaseSpeed,
+                auraLight: auraLight,
+                headGroup: headGroup,
+                arms: arms,
+                legs: legs,
+                pulsePhase: Math.random() * Math.PI * 2
+            };
+
+            scene.add(monster);
+            monsterEntities.push(monster);
+        }
+
+        // First Person Controls
+        let pitch = 0, yaw = 0;
+        let isPointerLocked = false;
+        let isMouseDragging = false;
+        let lastMouseX = 0, lastMouseY = 0;
+
+        function safeRequestPointerLock() {
+            try {
+                const target = renderer && renderer.domElement ? renderer.domElement : document.getElementById('webgl-container');
+                if (target && target.requestPointerLock) {
+                    const promise = target.requestPointerLock();
+                    if (promise && typeof promise.catch === 'function') promise.catch(() => {});
+                }
+            } catch (e) {}
+        }
+
+        function rotateView(dx, dy) {
+            const sensitivity = 0.0022;
+            yaw -= dx * sensitivity;
+            pitch -= dy * sensitivity;
+            pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, pitch));
+            camera.rotation.order = 'YXZ';
+            camera.rotation.y = yaw;
+            camera.rotation.x = pitch;
+        }
+
+        function setupControls() {
+            document.addEventListener('mousemove', (e) => {
+                if (gameState !== 'PLAYING') return;
+                if (isPointerLocked) {
+                    rotateView(e.movementX, e.movementY);
+                } else if (isMouseDragging) {
+                    const dx = e.clientX - lastMouseX;
+                    const dy = e.clientY - lastMouseY;
+                    rotateView(dx, dy);
+                    lastMouseX = e.clientX;
+                    lastMouseY = e.clientY;
+                }
+            });
+
+            document.addEventListener('mousedown', (e) => {
+                if (gameState !== 'PLAYING' || e.button !== 0 || isPointerLocked) return;
+                isMouseDragging = true;
+                lastMouseX = e.clientX;
+                lastMouseY = e.clientY;
+            });
+            window.addEventListener('mouseup', () => { isMouseDragging = false; });
+
+            window.addEventListener('keydown', (e) => {
+                if (gameState !== 'PLAYING') return;
+                if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+                switch (e.code) {
+                    case 'KeyW': case 'ArrowUp': moveState.forward = true; break;
+                    case 'KeyS': case 'ArrowDown': moveState.backward = true; break;
+                    case 'KeyA': case 'ArrowLeft': moveState.left = true; break;
+                    case 'KeyD': case 'ArrowRight': moveState.right = true; break;
+                    case 'KeyF': toggleFlashlight(); break;
+                    case 'KeyE': checkInteraction(); break;
+                    case 'KeyM': toggleBgmMute(); break;
+                }
+            });
+
+            window.addEventListener('keyup', (e) => {
+                switch (e.code) {
+                    case 'KeyW': case 'ArrowUp': moveState.forward = false; break;
+                    case 'KeyS': case 'ArrowDown': moveState.backward = false; break;
+                    case 'KeyA': case 'ArrowLeft': moveState.left = false; break;
+                    case 'KeyD': case 'ArrowRight': moveState.right = false; break;
+                }
+            });
+
+            window.addEventListener('blur', () => {
+                moveState.forward = moveState.backward = moveState.left = moveState.right = false;
+            });
+
+            document.getElementById('webgl-container').addEventListener('click', () => {
+                if (gameState === 'PLAYING' && !isPointerLocked) safeRequestPointerLock();
+            });
+
+            document.addEventListener('pointerlockchange', () => {
+                const target = renderer && renderer.domElement;
+                isPointerLocked = !!target && document.pointerLockElement === target;
+                if (isPointerLocked) isMouseDragging = false;
+            });
+
+            setupMobileTouch();
+        }
+
+        function setupMobileTouch() {
+            const joystickZone = document.getElementById('joystick-zone');
+            const joystickKnob = document.getElementById('joystick-knob');
+            
+            if ('ontouchstart' in window) {
+                joystickZone.style.display = 'block';
+            }
+
+            let touchId = null;
+            let startX = 0, startY = 0;
+
+            joystickZone.addEventListener('touchstart', (e) => {
+                const touch = e.changedTouches[0];
+                touchId = touch.identifier;
+                startX = touch.clientX;
+                startY = touch.clientY;
+            });
+
+            joystickZone.addEventListener('touchmove', (e) => {
+                for (let i = 0; i < e.changedTouches.length; i++) {
+                    const touch = e.changedTouches[i];
+                    if (touch.identifier === touchId) {
+                        const dx = touch.clientX - startX;
+                        const dy = touch.clientY - startY;
+                        const dist = Math.min(Math.hypot(dx, dy), 40);
+                        const angle = Math.atan2(dy, dx);
+
+                        const knobX = Math.cos(angle) * dist;
+                        const knobY = Math.sin(angle) * dist;
+                        joystickKnob.style.transform = `translate(${knobX}px, ${knobY}px)`;
+
+                        moveState.forward = dy < -10;
+                        moveState.backward = dy > 10;
+                        moveState.left = dx < -10;
+                        moveState.right = dx > 10;
+                    }
+                }
+            });
+
+            const resetJoystick = () => {
+                joystickKnob.style.transform = 'translate(0px, 0px)';
+                moveState.forward = moveState.backward = moveState.left = moveState.right = false;
+            };
+
+            joystickZone.addEventListener('touchend', resetJoystick);
+            joystickZone.addEventListener('touchcancel', resetJoystick);
+
+            let lastTouchX = 0, lastTouchY = 0;
+            window.addEventListener('touchstart', (e) => {
+                if (gameState !== 'PLAYING') return;
+                const touch = e.touches[0];
+                if (touch.clientX > window.innerWidth / 2) {
+                    lastTouchX = touch.clientX;
+                    lastTouchY = touch.clientY;
+                }
+            });
+
+            window.addEventListener('touchmove', (e) => {
+                if (gameState !== 'PLAYING') return;
+                const touch = e.touches[0];
+                if (touch.clientX > window.innerWidth / 2) {
+                    const dx = touch.clientX - lastTouchX;
+                    const dy = touch.clientY - lastTouchY;
+                    yaw -= dx * 0.005;
+                    pitch -= dy * 0.005;
+                    pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, pitch));
+                    camera.rotation.order = 'YXZ';
+                    camera.rotation.y = yaw;
+                    camera.rotation.x = pitch;
+                    lastTouchX = touch.clientX;
+                    lastTouchY = touch.clientY;
+                }
+            });
+        }
+
+        function toggleFlashlight() {
+            if (batteryLevel <= 0) return;
+            flashlightOn = !flashlightOn;
+            flashlight.visible = flashlightOn;
+            audioSys.playFlashlightClick();
+        }
+
+        function checkWallCollision(pos, radius = 0.55) {
+            const testBox = new THREE.Box3(
+                new THREE.Vector3(pos.x - radius, 0, pos.z - radius),
+                new THREE.Vector3(pos.x + radius, 3.5, pos.z + radius)
+            );
+            for (let i = 0; i < mapWalls.length; i++) {
+                const wallBox = new THREE.Box3().setFromObject(mapWalls[i]);
+                if (wallBox.intersectsBox(testBox)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function updatePlayerMovement(delta) {
+            if (gameState !== 'PLAYING') return;
+
+            isPlayerInWater = false;
+            const playerPos = camera.position;
+            for (let puddle of waterPuddles) {
+                const dist = Math.hypot(puddle.position.x - playerPos.x, puddle.position.z - playerPos.z);
+                if (dist < 2.0) {
+                    isPlayerInWater = true;
+                    break;
+                }
+            }
+
+            const waterWarnUI = document.getElementById('water-warning');
+            if (isPlayerInWater) {
+                waterWarnUI.classList.remove('hidden');
+            } else {
+                waterWarnUI.classList.add('hidden');
+            }
+
+            // 물웅덩이 진입 시 속도 20% 감속 (80% 속도 유지)
+            const playerSpeedMultiplier = isPlayerInWater ? 0.8 : 1.0;
+            const speed = BASE_PLAYER_SPEED * playerSpeedMultiplier * delta;
+            const dir = new THREE.Vector3();
+
+            if (moveState.forward) dir.z -= 1;
+            if (moveState.backward) dir.z += 1;
+            if (moveState.left) dir.x -= 1;
+            if (moveState.right) dir.x += 1;
+
+            // 시점의 상하 각도와 관계없이 수평 방향으로 이동
+            const inputLength = Math.hypot(dir.x, dir.z);
+            if (inputLength > 0) {
+                dir.x /= inputLength;
+                dir.z /= inputLength;
+                const cosYaw = Math.cos(yaw);
+                const sinYaw = Math.sin(yaw);
+                const localX = dir.x;
+                const localZ = dir.z;
+                dir.x = localX * cosYaw + localZ * sinYaw;
+                dir.z = -localX * sinYaw + localZ * cosYaw;
+
+                const stepX = camera.position.clone();
+                stepX.x += dir.x * speed;
+                if (!checkWallCollision(stepX, 0.6)) camera.position.x = stepX.x;
+
+                const stepZ = camera.position.clone();
+                stepZ.z += dir.z * speed;
+                if (!checkWallCollision(stepZ, 0.6)) camera.position.z = stepZ.z;
+            }
+
+            if (screenShakeIntensity > 0) {
+                const shakeX = (Math.random() - 0.5) * 0.06 * screenShakeIntensity;
+                const shakeY = (Math.random() - 0.5) * 0.06 * screenShakeIntensity;
+                const shakeZ = (Math.random() - 0.5) * 0.04 * screenShakeIntensity;
+                
+                camera.rotation.order = 'YXZ';
+                camera.rotation.x = pitch + shakeY;
+                camera.rotation.y = yaw + shakeX;
+                camera.rotation.z = shakeZ;
+            } else {
+                camera.rotation.order = 'YXZ';
+                camera.rotation.x = pitch;
+                camera.rotation.y = yaw;
+                camera.rotation.z = 0;
+            }
+
+            if (flashlightOn) {
+                // 배터리 소모 속도 50% 감소 적용 (초당 0.6%)
+                batteryLevel = Math.max(0, batteryLevel - delta * 0.6);
+                document.getElementById('battery-bar').style.width = `${batteryLevel}%`;
+                document.getElementById('battery-percent').innerText = `${Math.round(batteryLevel)}%`;
+
+                if (batteryLevel <= 0) {
+                    flashlightOn = false;
+                    flashlight.visible = false;
+                    showToast("손전등 배터리가 모두 소진되었습니다!");
+                }
+            }
+
+            interactables.forEach(item => {
+                if (!item.userData.collected) {
+                    item.rotation.y += delta * 1.5;
+                }
+            });
+
+            checkProximityToItems();
+        }
+
+        function updateMonstersAI(delta) {
+            if (gameState !== 'PLAYING') return;
+
+            const playerPos = camera.position;
+            let closestDist = 999;
+
+            let monsterSpeedMult = 1.0;
+            if (monsterFrenzyTimer > 0) {
+                monsterFrenzyTimer = Math.max(0, monsterFrenzyTimer - delta);
+                monsterSpeedMult = 3.0;
+                document.getElementById('frenzy-banner').classList.remove('hidden');
+                document.getElementById('frenzy-timer').innerText = monsterFrenzyTimer.toFixed(1);
+                document.getElementById('vignette').classList.add('monster-frenzy-vignette');
+            } else {
+                document.getElementById('frenzy-banner').classList.add('hidden');
+                document.getElementById('vignette').classList.remove('monster-frenzy-vignette');
+            }
+
+            monsterEntities.forEach(monster => {
+                const monsterPos = monster.position;
+                const distToPlayer = Math.hypot(monsterPos.x - playerPos.x, monsterPos.z - playerPos.z);
+                if (distToPlayer < closestDist) closestDist = distToPlayer;
+
+                const speedFactor = monsterFrenzyTimer > 0 ? 14 : 6;
+                monster.userData.pulsePhase += delta * speedFactor;
+                const phase = monster.userData.pulsePhase;
+
+                // 기괴하게 갸웃거리는 머리 움직임
+                if (monster.userData.headGroup) {
+                    const twitch = Math.random() < 0.05 ? (Math.random() - 0.5) * 0.25 : 0;
+                    monster.userData.headGroup.rotation.z = Math.sin(phase * 0.7) * 0.14 + twitch;
+                    monster.userData.headGroup.rotation.x = Math.cos(phase * 0.9) * 0.08;
+                }
+
+                // 바닥 근처까지 길게 늘어진 양팔이 앞뒤로 흔들리는 모션
+                if (monster.userData.arms) {
+                    monster.userData.arms.forEach((arm, idx) => {
+                        const side = idx === 0 ? -1 : 1;
+                        arm.rotation.x = Math.sin(phase + idx * Math.PI) * 0.22;
+                        arm.rotation.z = side * 0.05 + Math.cos(phase * 0.8) * 0.03;
+                    });
+                }
+
+                // 길게 늘어난 두 다리로 성큼성큼 걸어오는 모션
+                if (monster.userData.legs) {
+                    monster.userData.legs.forEach((leg, idx) => {
+                        leg.rotation.x = Math.sin(phase + (idx + 1) * Math.PI) * 0.28;
+                    });
+                }
+
+                if (monster.userData.auraLight) {
+                    monster.userData.auraLight.intensity = 1.2 + Math.sin(phase) * 0.5;
+                }
+
+                let moveDir = new THREE.Vector3().subVectors(playerPos, monsterPos).normalize();
+                moveDir.y = 0;
+
+                const monsterRadius = 0.55;
+                const currentMonsterSpeed = monster.userData.baseChaseSpeed * monsterSpeedMult;
+                const moveDist = currentMonsterSpeed * 60 * delta;
+
+                const targetX = new THREE.Vector3(monsterPos.x + moveDir.x * moveDist, 0, monsterPos.z);
+                if (!checkWallCollision(targetX, monsterRadius)) {
+                    monster.position.x = targetX.x;
+                }
+
+                const targetZ = new THREE.Vector3(monster.position.x, 0, monsterPos.z + moveDir.z * moveDist);
+                if (!checkWallCollision(targetZ, monsterRadius)) {
+                    monster.position.z = targetZ.z;
+                }
+
+                monster.lookAt(playerPos.x, monster.position.y, playerPos.z);
+
+                if (distToPlayer < 1.25) {
+                    triggerJumpscare();
+                }
+            });
+
+            let targetBpm = 72;
+            if (closestDist < 16) {
+                targetBpm = Math.round(72 + (16 - closestDist) * 6.5);
+                if (flashlightOn) targetBpm += 15;
+
+                if (closestDist < 6 && flashlightOn && Math.random() < 0.25) {
+                    flashlight.visible = false;
+                    setTimeout(() => { if (flashlightOn && batteryLevel > 0) flashlight.visible = true; }, 60);
+                }
+            }
+
+            if (closestDist < 12) {
+                screenShakeIntensity = Math.min(1.0, (12 - closestDist) / 12);
+                if (monsterFrenzyTimer > 0) {
+                    screenShakeIntensity = Math.min(1.0, screenShakeIntensity * 1.4 + 0.25);
+                }
+            } else {
+                screenShakeIntensity = 0;
+            }
+
+            audioSys.setHeartRate(targetBpm);
+            document.getElementById('hud-bpm').innerText = targetBpm;
+            if (targetBpm > maxBpmReached) maxBpmReached = targetBpm;
+
+            const vignette = document.getElementById('vignette');
+            if (closestDist < 7 && monsterFrenzyTimer <= 0) {
+                vignette.classList.add('blood-vignette');
+            } else if (monsterFrenzyTimer <= 0) {
+                vignette.classList.remove('blood-vignette');
+            }
+        }
+
+        function checkProximityToItems() {
+            let canInteract = false;
+            const prompt = document.getElementById('interaction-prompt');
+
+            interactables.forEach(item => {
+                if (!item.userData.collected) {
+                    const dist = camera.position.distanceTo(item.position);
+                    if (dist < 2.2) {
+                        canInteract = true;
+                    }
+                }
+            });
+
+            if (exitGateMesh) {
+                const distToExit = camera.position.distanceTo(exitGateMesh.position);
+                if (distToExit < 2.5) {
+                    if (collectedFuses >= TOTAL_FUSES) {
+                        triggerVictory();
+                        return;
+                    } else {
+                        showToast(`비상구 전력 차단! (${collectedFuses}/${TOTAL_FUSES} 퓨즈 필요)`);
+                    }
+                }
+            }
+
+            if (canInteract) {
+                prompt.classList.remove('hidden');
+            } else {
+                prompt.classList.add('hidden');
+            }
+        }
+
+        // 실시간 레이더 미니맵 렌더링 함수
+        function updateMinimap() {
+            const canvas = document.getElementById('minimap-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+
+            const rows = MAP_GRID.length;
+            const cols = MAP_GRID[0].length;
+            const cellW = canvas.width / cols;
+            const cellH = canvas.height / rows;
+
+            ctx.fillStyle = '#020b10';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const cell = MAP_GRID[r][c];
+                    const x = c * cellW;
+                    const y = r * cellH;
+
+                    if (cell === 1) {
+                        ctx.fillStyle = '#164e63';
+                        ctx.fillRect(x, y, cellW + 0.5, cellH + 0.5);
+                    } else if (cell === 5) {
+                        ctx.fillStyle = 'rgba(6, 182, 212, 0.25)';
+                        ctx.fillRect(x, y, cellW, cellH);
+                    } else if (cell === 4) {
+                        ctx.fillStyle = collectedFuses >= TOTAL_FUSES ? '#10b981' : '#059669';
+                        ctx.fillRect(x + 1, y + 1, cellW - 2, cellH - 2);
+                    }
+                }
+            }
+
+            interactables.forEach(item => {
+                if (!item.userData.collected) {
+                    const mx = ((item.position.x / CELL_SIZE) + 0.5) * cellW;
+                    const my = ((item.position.z / CELL_SIZE) + 0.5) * cellH;
+
+                    ctx.beginPath();
+                    ctx.arc(mx, my, item.userData.type === 'fuse' ? 3.2 : 2.3, 0, Math.PI * 2);
+                    ctx.fillStyle = item.userData.type === 'fuse' ? '#facc15' : '#4ade80';
+                    ctx.fill();
+                }
+            });
+
+            // 괴물 위치 표시는 미니맵에서 제외합니다.
+
+            const px = ((camera.position.x / CELL_SIZE) + 0.5) * cellW;
+            const py = ((camera.position.z / CELL_SIZE) + 0.5) * cellH;
+
+            const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+            const lookAngle = Math.atan2(forward.z, forward.x);
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            ctx.arc(px, py, 14, lookAngle - 0.5, lookAngle + 0.5);
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(34, 211, 238, 0.25)';
+            ctx.fill();
+            ctx.restore();
+
+            ctx.beginPath();
+            ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+            ctx.fillStyle = '#22d3ee';
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+        }
+
+        function checkInteraction() {
+            interactables.forEach(item => {
+                if (!item.userData.collected) {
+                    const dist = camera.position.distanceTo(item.position);
+                    if (dist < 2.2) {
+                        item.userData.collected = true;
+                        scene.remove(item);
+                        audioSys.playItemPickupScreamSound();
+
+                        monsterFrenzyTimer = 3.0;
+
+                        if (item.userData.type === 'fuse') {
+                            collectedFuses++;
+                            document.getElementById('fuse-count').innerText = collectedFuses;
+                            showToast(`퓨즈 수집! ⚠️ 경고: 소음을 느낀 괴물이 3초간 3배 빠르게 추격합니다! (${collectedFuses}/${TOTAL_FUSES})`);
+                            if (collectedFuses >= TOTAL_FUSES) {
+                                showToast("모든 퓨즈를 찾았습니다! 중앙 출구로 이동하세요!");
+                            }
+                        } else if (item.userData.type === 'battery') {
+                            batteryLevel = Math.min(100, batteryLevel + 50);
+                            showToast("배터리 충전! ⚠️ 경고: 괴물들의 추격 속도가 3초간 3배로 상승합니다!");
+                        }
+                    }
+                }
+            });
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast-message');
+            toast.innerText = msg;
+            toast.style.opacity = '1';
+            setTimeout(() => {
+                toast.style.opacity = '0';
+            }, 3200);
+        }
+
+        function triggerJumpscare() {
+            if (gameState === 'GAMEOVER') return;
+            gameState = 'GAMEOVER';
+            
+            try {
+                if (document.pointerLockElement && document.exitPointerLock) {
+                    document.exitPointerLock();
+                }
+            } catch (e) {}
+
+            pauseBgm();
+            audioSys.playJumpscareSound();
+            document.getElementById('hud-overlay').classList.add('hidden');
+            document.getElementById('death-screen').style.display = 'flex';
+
+            setTimeout(() => {
+                returnToLobby();
+            }, 1500);
+        }
+
+        function returnToLobby() {
+            gameState = 'MENU';
+            pauseBgm();
+            document.getElementById('death-screen').style.display = 'none';
+            document.getElementById('victory-screen').classList.add('hidden');
+            document.getElementById('start-menu').classList.remove('hidden');
+
+            buildPoolroomsEnvironment();
+            flashlightOn = true;
+            flashlight.visible = true;
+            batteryLevel = 100;
+            collectedFuses = 0;
+            monsterFrenzyTimer = 0;
+            screenShakeIntensity = 0;
+            isPlayerInWater = false;
+            document.getElementById('fuse-count').innerText = '0';
+            document.getElementById('battery-bar').style.width = '100%';
+            document.getElementById('battery-percent').innerText = '100%';
+        }
+
+        function triggerVictory() {
+            gameState = 'VICTORY';
+            pauseBgm();
+            try {
+                if (document.pointerLockElement && document.exitPointerLock) {
+                    document.exitPointerLock();
+                }
+            } catch (e) {}
+            const elapsedSecs = Math.floor((Date.now() - startTime) / 1000);
+            const mins = Math.floor(elapsedSecs / 60).toString().padStart(2, '0');
+            const secs = (elapsedSecs % 60).toString().padStart(2, '0');
+
+            document.getElementById('final-time').innerText = `${mins}:${secs}`;
+            document.getElementById('max-bpm').innerText = `${maxBpmReached} BPM`;
+            document.getElementById('hud-overlay').classList.add('hidden');
+            document.getElementById('victory-screen').classList.remove('hidden');
+        }
+
+        function startGame() {
+            try {
+                audioSys.init();
+                playBgm();
+            } catch (e) {
+                console.warn("오디오 초기화 경고:", e);
+            }
+            
+            gameState = 'PLAYING';
+            startTime = Date.now();
+            collectedFuses = 0;
+            batteryLevel = 100;
+            maxBpmReached = 72;
+            monsterFrenzyTimer = 0;
+            screenShakeIntensity = 0;
+            isPlayerInWater = false;
+
+            document.getElementById('start-menu').classList.add('hidden');
+            document.getElementById('death-screen').style.display = 'none';
+            document.getElementById('victory-screen').classList.add('hidden');
+            document.getElementById('hud-overlay').classList.remove('hidden');
+            document.getElementById('fuse-count').innerText = '0';
+
+            camera.position.set(4, 1.6, 4);
+            yaw = 0; pitch = 0;
+            camera.rotation.set(0,0,0);
+
+            safeRequestPointerLock();
+        }
+
+        let lastTime = performance.now();
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const now = performance.now();
+            const delta = Math.min((now - lastTime) / 1000, 0.1);
+            lastTime = now;
+
+            if (gameState === 'PLAYING') {
+                updatePlayerMovement(delta);
+                updateMonstersAI(delta);
+                updateMinimap();
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('load', () => {
+            initThreeScene();
+            setupControls();
+
+            document.getElementById('btn-mobile-flashlight').addEventListener('click', toggleFlashlight);
+            document.getElementById('btn-mobile-interact').addEventListener('click', checkInteraction);
+            document.getElementById('btn-toggle-bgm').addEventListener('click', toggleBgmMute);
+
+            document.getElementById('btn-start').addEventListener('click', startGame);
+            document.getElementById('btn-victory-restart').addEventListener('click', returnToLobby);
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            animate();
+        });
+    </script>
+</body>
+</html>

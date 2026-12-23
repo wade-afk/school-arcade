@@ -1,0 +1,2074 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>폐건물 공포 탈출 - 3인칭 호러</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&display=swap');
+
+        * {
+            user-select: none;
+            box-sizing: border-box;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #050505;
+            font-family: 'Noto Sans KR', sans-serif;
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 화면 가장자리 공포 비네트 & 근접 경고 */
+        #vignette {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 5;
+            background: radial-gradient(circle at center, transparent 48%, rgba(0, 0, 0, 0.42) 82%, rgba(0, 0, 0, 0.78) 100%);
+            transition: background 0.25s ease;
+        }
+
+        #vignette.danger {
+            background: radial-gradient(circle at center, transparent 36%, rgba(120, 0, 0, 0.35) 75%, rgba(165, 0, 0, 0.78) 100%);
+            animation: pulseDanger 0.65s infinite alternate;
+        }
+
+        @keyframes pulseDanger {
+            0% { opacity: 0.75; }
+            100% { opacity: 1; }
+        }
+
+        /* 점프스케어 오버레이 (사망 시 괴물 얼굴) */
+        #jumpscare-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 45;
+            background: #020202;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            pointer-events: none;
+        }
+
+        #jumpscare-overlay.active {
+            display: flex;
+        }
+
+        #jumpscare-monster {
+            display: block;
+            width: min(92vw, 620px);
+            height: min(94vh, 760px);
+            object-fit: contain;
+            animation: monsterJumpscare 0.11s infinite alternate, monsterZoom 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            filter: contrast(1.22) saturate(1.15) drop-shadow(0 0 38px rgba(180, 20, 20, 0.75));
+        }
+
+        @keyframes monsterJumpscare {
+            0% { transform: translate(-8px, -6px) rotate(-1.6deg) scale(var(--sc, 1)); }
+            50% { transform: translate(8px, 5px) rotate(1.8deg) scale(calc(var(--sc, 1) * 1.03)); }
+            100% { transform: translate(-5px, 7px) rotate(-1.2deg) scale(var(--sc, 1)); }
+        }
+
+        @keyframes monsterZoom {
+            0% { --sc: 0.55; opacity: 0.4; }
+            25% { --sc: 1.05; opacity: 1; }
+            100% { --sc: 1.24; opacity: 1; }
+        }
+
+        /* 중앙 조준점 */
+        #crosshair {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: 10px;
+            height: 10px;
+            margin-left: -5px;
+            margin-top: -5px;
+            border-radius: 9999px;
+            background: rgba(255, 255, 255, 0.75);
+            box-shadow: 0 0 8px rgba(255, 255, 255, 0.8);
+            z-index: 10;
+            pointer-events: none;
+            transition: transform 0.15s ease, background-color 0.15s ease, width 0.15s ease, height 0.15s ease;
+        }
+
+        #crosshair.interactable {
+            width: 22px;
+            height: 22px;
+            margin-left: -11px;
+            margin-top: -11px;
+            background: rgba(248, 113, 113, 0.25);
+            border: 2px solid #f87171;
+            box-shadow: 0 0 14px rgba(248, 113, 113, 0.9);
+            transform: scale(1.15);
+        }
+
+        /* 상호작용 안내 프롬프트 */
+        #interact-prompt {
+            position: fixed;
+            top: calc(50% + 26px);
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 12;
+            pointer-events: none;
+            display: none;
+        }
+
+        #interact-prompt.visible {
+            display: block;
+        }
+
+        /* 토스트 메시지 */
+        #toast-msg {
+            position: fixed;
+            bottom: 92px;
+            left: 50%;
+            transform: translateX(-50%) translateY(12px);
+            z-index: 20;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s ease, transform 0.25s ease;
+        }
+
+        #toast-msg.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+    </style>
+</head>
+<body>
+    <!-- 3D 캔버스 컨테이너 -->
+    <div id="canvas-container"></div>
+
+    <!-- 화면 비네트 -->
+    <div id="vignette"></div>
+
+    <!-- 사망 시 점프스케어 오버레이 -->
+    <div id="jumpscare-overlay" aria-hidden="true">
+        <img id="jumpscare-monster" src="data:image/webp;base64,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" alt="공포 인형 점프스케어" />
+    </div>
+
+    <!-- HUD 상단: 단서 현황, 열쇠/지하실 상태, 사운드 토글 -->
+    <div id="hud" class="fixed top-4 left-4 right-4 z-10 flex flex-wrap items-center justify-between gap-3 pointer-events-none">
+        <div class="flex flex-wrap items-center gap-2.5 bg-zinc-950/80 border border-zinc-800/90 backdrop-blur-md px-4 py-2.5 rounded-2xl shadow-xl">
+            <span class="text-xs font-bold tracking-wider uppercase text-red-400">단서</span>
+            <span id="clue-count" class="text-lg font-black text-white">0 / 4</span>
+            <span class="text-zinc-600">|</span>
+            <span id="key-status" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-zinc-900 text-zinc-400 border border-zinc-800">
+                배수구 열쇠: 미발견
+            </span>
+            <span id="exit-status" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-zinc-900 text-zinc-400 border border-zinc-800">
+                비상구: 잠김
+            </span>
+        </div>
+
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <button id="sound-toggle" class="bg-zinc-950/80 hover:bg-zinc-900 text-zinc-200 border border-zinc-800 px-3.5 py-2 rounded-xl text-xs font-bold backdrop-blur-md transition cursor-pointer">
+                사운드: 켜짐
+            </button>
+        </div>
+    </div>
+
+    <!-- HUD 하단: 조작 안내 -->
+    <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-10 pointer-events-none max-w-[95vw]">
+        <div class="bg-zinc-950/80 border border-zinc-800/80 backdrop-blur-md px-4 py-2 rounded-2xl text-[11px] sm:text-xs text-zinc-300 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 shadow-lg">
+            <span><strong class="text-white">WASD</strong> 이동</span>
+            <span><strong class="text-white">마우스</strong> 시점 회전</span>
+            <span><strong class="text-white">Space</strong> 점프(구조물 위)</span>
+            <span><strong class="text-white">좌클릭</strong> 단서·열쇠·문·배수구</span>
+            <span><strong class="text-white">Shift</strong> 달리기</span>
+            <span><strong class="text-white">F</strong> 손전등</span>
+        </div>
+    </div>
+
+    <!-- 상호작용 텍스트 -->
+    <div id="interact-prompt">
+        <div class="bg-zinc-950/90 border border-red-500/70 text-red-200 text-xs sm:text-sm font-bold px-3.5 py-1.5 rounded-xl shadow-lg whitespace-nowrap">
+            좌클릭: <span id="interact-label">조사하기</span>
+        </div>
+    </div>
+
+    <!-- 토스트 알림 -->
+    <div id="toast-msg">
+        <div id="toast-inner" class="bg-zinc-950/95 border border-zinc-700 text-zinc-100 text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-2xl shadow-2xl max-w-md text-center">
+        </div>
+    </div>
+
+    <!-- 단서 읽기 모달 -->
+    <div id="clue-modal" class="fixed inset-0 z-30 bg-black/80 hidden items-center justify-center p-4">
+        <div class="bg-zinc-950 border border-red-900/70 rounded-3xl max-w-md w-full p-6 shadow-2xl text-zinc-100">
+            <div class="flex items-center justify-between mb-3">
+                <span id="clue-modal-tag" class="text-xs font-bold uppercase tracking-widest text-red-400 bg-red-950/60 border border-red-800/50 px-3 py-1 rounded-full">
+                    단서 #1
+                </span>
+                <span class="text-xs text-zinc-400">기록 확보됨</span>
+            </div>
+            <h2 id="clue-modal-title" class="text-xl font-black text-white mb-3"></h2>
+            <p id="clue-modal-body" class="text-sm leading-relaxed text-zinc-300 bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4 mb-5"></p>
+            <button id="close-clue-btn" class="w-full py-3 rounded-2xl bg-red-600 hover:bg-red-500 text-white font-bold text-sm transition cursor-pointer">
+                계속 탐색하기 (클릭 / Space)
+            </button>
+        </div>
+    </div>
+
+    <!-- 시작 / 게임오버 / 탈출 화면 -->
+    <div id="overlay-screen" class="fixed inset-0 z-40 bg-black/85 flex items-center justify-center p-4">
+        <div class="bg-zinc-950/95 border border-zinc-800 rounded-3xl max-w-lg w-full p-7 sm:p-8 shadow-2xl text-center">
+            <p id="overlay-kicker" class="text-xs font-bold tracking-[0.25em] uppercase text-red-500 mb-2">
+                ABANDONED HOSPITAL ESCAPE · FPS
+            </p>
+            <h1 id="overlay-title" class="text-2xl sm:text-3xl font-black text-white mb-3">
+                폐병원 탈출: 어둠의 병동 (1인칭)
+            </h1>
+            <p id="overlay-desc" class="text-sm text-zinc-300 leading-relaxed mb-6">
+                1인칭 시점으로 밝은 복도와 어두운 병실·약제실·지하실을 오가며 <strong class="text-red-400">4개의 단서</strong>를 찾으세요.
+                <strong class="text-amber-300">배수구 열쇠</strong>를 구해 잠긴 지하실 배수구를 열면 마지막 단서가 기다립니다.
+                <strong class="text-white">Space</strong>로 구조물 위에 올라갈 수 있고, 방 문을 닫아 괴물을 따돌리세요!
+            </p>
+            <button id="start-btn" class="w-full py-3.5 rounded-2xl bg-red-600 hover:bg-red-500 active:scale-[0.99] text-white font-black text-base shadow-lg shadow-red-950/60 transition cursor-pointer">
+                병원 안으로 들어가기
+            </button>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            // =========================================================
+            // 1. 공포 효과음 신디사이저 (외부 오디오 파일 없이 WebAudio 구현)
+            // =========================================================
+            class HorrorAudio {
+                constructor() {
+                    this.ctx = null;
+                    this.enabled = true;
+                }
+
+                init() {
+                    if (this.ctx) return;
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) {
+                        this.ctx = new AudioCtx();
+                    }
+                }
+
+                toggle() {
+                    this.enabled = !this.enabled;
+                    if (this.enabled) this.init();
+                    return this.enabled;
+                }
+
+                playTone(freq, type, duration, gainVal, slideFreq = null) {
+                    if (!this.enabled) return;
+                    this.init();
+                    if (!this.ctx) return;
+
+                    try {
+                        const now = this.ctx.currentTime;
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = type;
+                        osc.frequency.setValueAtTime(freq, now);
+                        if (slideFreq) {
+                            osc.frequency.exponentialRampToValueAtTime(slideFreq, now + duration);
+                        }
+                        gain.gain.setValueAtTime(gainVal, now);
+                        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(now);
+                        osc.stop(now + duration);
+                    } catch (e) {}
+                }
+
+                step() {
+                    this.playTone(95, 'triangle', 0.08, 0.05, 55);
+                }
+
+                jump() {
+                    this.playTone(150, 'sine', 0.16, 0.09, 290);
+                }
+
+                door() {
+                    this.playTone(130, 'sawtooth', 0.18, 0.07, 68);
+                }
+
+                locked() {
+                    this.playTone(190, 'square', 0.12, 0.06, 120);
+                }
+
+                pickup() {
+                    this.playTone(440, 'sine', 0.18, 0.09, 660);
+                    setTimeout(() => this.playTone(660, 'triangle', 0.22, 0.08, 880), 90);
+                }
+
+                jumpscare() {
+                    this.playTone(520, 'sawtooth', 0.85, 0.22, 110);
+                    this.playTone(765, 'square', 0.75, 0.16, 210);
+                }
+
+                escape() {
+                    this.playTone(392, 'triangle', 0.25, 0.1, 523);
+                    setTimeout(() => this.playTone(523, 'triangle', 0.35, 0.1, 784), 160);
+                }
+            }
+
+            const audio = new HorrorAudio();
+
+            // =========================================================
+            // 2. DOM 요소 & 게임 상태 변수
+            // =========================================================
+            const containerEl = document.getElementById('canvas-container');
+            const vignetteEl = document.getElementById('vignette');
+            const jumpscareOverlayEl = document.getElementById('jumpscare-overlay');
+            const crosshairEl = document.getElementById('crosshair');
+            const interactPromptEl = document.getElementById('interact-prompt');
+            const interactLabelEl = document.getElementById('interact-label');
+            const toastEl = document.getElementById('toast-msg');
+            const toastInnerEl = document.getElementById('toast-inner');
+            const clueCountEl = document.getElementById('clue-count');
+            const keyStatusEl = document.getElementById('key-status');
+            const exitStatusEl = document.getElementById('exit-status');
+            const soundToggleBtn = document.getElementById('sound-toggle');
+            const clueModalEl = document.getElementById('clue-modal');
+            const clueModalTagEl = document.getElementById('clue-modal-tag');
+            const clueModalTitleEl = document.getElementById('clue-modal-title');
+            const clueModalBodyEl = document.getElementById('clue-modal-body');
+            const closeClueBtn = document.getElementById('close-clue-btn');
+            const overlayEl = document.getElementById('overlay-screen');
+            const overlayKickerEl = document.getElementById('overlay-kicker');
+            const overlayTitleEl = document.getElementById('overlay-title');
+            const overlayDescEl = document.getElementById('overlay-desc');
+            const startBtn = document.getElementById('start-btn');
+
+            let gameState = 'menu'; // 'menu' | 'playing' | 'modal' | 'jumpscare' | 'gameover' | 'escaped'
+            let hasDrainKey = false;
+            let drainUnlocked = false;
+            let exitUnlocked = false;
+            let flashlightOn = true;
+            let currentInteractTarget = null;
+            let toastTimer = null;
+            let jumpscareTimer = null;
+
+            function showToast(message, duration = 2200) {
+                if (!toastEl || !toastInnerEl) return;
+                toastInnerEl.textContent = message;
+                toastEl.classList.add('show');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => {
+                    toastEl.classList.remove('show');
+                }, duration);
+            }
+
+            // =========================================================
+            // 3. Three.js 씬, 카메라, 렌더러 및 병원 조명
+            // =========================================================
+            const scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x090b0f);
+            scene.fog = new THREE.FogExp2(0x090b0f, 0.032);
+
+            const camera = new THREE.PerspectiveCamera(
+                72,
+                window.innerWidth / window.innerHeight,
+                0.1,
+                80
+            );
+
+            const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            // 고해상도 모니터에서 GPU 부하가 커지는 것을 막아 화면 전환 끊김을 줄임
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
+            // 이 씬은 그림자 광원을 사용하지 않으므로 불필요한 그림자 계산 비활성화
+            renderer.shadowMap.enabled = false;
+            containerEl.appendChild(renderer.domElement);
+
+            // 주변 환경광 (밝은 구역과 어두운 구역의 대비를 유지하면서 시야 확보)
+            const ambientLight = new THREE.AmbientLight(0x9aa5b4, 0.68);
+            scene.add(ambientLight);
+
+            const hemiLight = new THREE.HemisphereLight(0xcbd5e1, 0x1e293b, 0.55);
+            scene.add(hemiLight);
+
+            // 중앙 복도 차가운 병원 형광등 (밝은 구역)
+            [-12, -4, 4, 12].forEach((zPos) => {
+                const flLight = new THREE.PointLight(0xdbeafe, 1.45, 13, 1.5);
+                flLight.position.set(0, 3.35, zPos);
+                scene.add(flLight);
+
+                const fixture = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.4, 0.08, 0.35),
+                    new THREE.MeshStandardMaterial({
+                        color: 0xf8fafc,
+                        emissive: 0xbfdbfe,
+                        emissiveIntensity: 0.9
+                    })
+                );
+                fixture.position.set(0, 3.55, zPos);
+                scene.add(fixture);
+            });
+
+            // 응급 접수실 보조 조명 (밝은 구역)
+            const receptionLight = new THREE.PointLight(0xe0f2fe, 1.25, 11, 1.6);
+            receptionLight.position.set(-10, 3.2, 15.5);
+            scene.add(receptionLight);
+
+            // =========================================================
+            // 4. 충돌체 컬렉션 & 병원 구조물 헬퍼 함수
+            // =========================================================
+            const boxColliders = [];
+            const doorColliders = [];
+            const animatedDoors = [];
+            const interactiveObjects = [];
+
+            const wallH = 3.6;
+            const yWall = wallH / 2;
+
+            function createBox(x, y, z, w, h, d, colorHex, castShadow = true, receiveShadow = true) {
+                const mat = new THREE.MeshStandardMaterial({
+                    color: colorHex,
+                    roughness: 0.78,
+                    metalness: 0.12
+                });
+                const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+                mesh.position.set(x, y, z);
+                mesh.castShadow = castShadow;
+                mesh.receiveShadow = receiveShadow;
+                scene.add(mesh);
+
+                boxColliders.push({
+                    minX: x - w / 2,
+                    maxX: x + w / 2,
+                    minY: y - h / 2,
+                    maxY: y + h / 2,
+                    minZ: z - d / 2,
+                    maxZ: z + d / 2
+                });
+
+                return mesh;
+            }
+
+            // 경첩 기반 병원 여닫이 문 생성 (axis: 'x' 문폭이 X축에 놓임 / 'z' 문폭이 Z축에 놓임)
+            function createHospitalDoor(hingeX, hingeZ, width, height, thickness, axis, swingSign, colorHex) {
+                const pivot = new THREE.Group();
+                pivot.position.set(hingeX, 0, hingeZ);
+                scene.add(pivot);
+
+                const doorMat = new THREE.MeshStandardMaterial({
+                    color: colorHex,
+                    roughness: 0.55,
+                    metalness: 0.25
+                });
+
+                let doorMesh;
+                let closedBox;
+                if (axis === 'x') {
+                    doorMesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, thickness), doorMat);
+                    doorMesh.position.set(width / 2, height / 2, 0);
+                    closedBox = {
+                        minX: Math.min(hingeX, hingeX + width),
+                        maxX: Math.max(hingeX, hingeX + width),
+                        minY: 0,
+                        maxY: height,
+                        minZ: hingeZ - thickness / 2,
+                        maxZ: hingeZ + thickness / 2,
+                        active: true
+                    };
+                } else {
+                    doorMesh = new THREE.Mesh(new THREE.BoxGeometry(thickness, height, width), doorMat);
+                    doorMesh.position.set(0, height / 2, width / 2);
+                    closedBox = {
+                        minX: hingeX - thickness / 2,
+                        maxX: hingeX + thickness / 2,
+                        minY: 0,
+                        maxY: height,
+                        minZ: Math.min(hingeZ, hingeZ + width),
+                        maxZ: Math.max(hingeZ, hingeZ + width),
+                        active: true
+                    };
+                }
+
+                doorMesh.castShadow = true;
+                doorMesh.receiveShadow = true;
+                pivot.add(doorMesh);
+
+                // 문짝에 고정된 입체형 금속 손잡이(원형 받침 + 레버 + 둥근 끝)
+                const handleMat = new THREE.MeshStandardMaterial({
+                    color: 0xd4d4d8, metalness: 0.88, roughness: 0.22
+                });
+                const handleGroup = new THREE.Group();
+                if (axis === 'x') {
+                    // 문짝의 앞면은 Z 방향. 손잡이는 문폭 방향(X)으로 뻗음.
+                    const faceZ = thickness / 2 + 0.012;
+                    const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.025, 16), handleMat);
+                    plate.rotation.x = Math.PI / 2;
+                    plate.position.set(width * 0.84 - width / 2, 1.02 - height / 2, faceZ);
+                    const lever = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, 0.22, 10), handleMat);
+                    lever.rotation.z = Math.PI / 2;
+                    lever.position.set(width * 0.84 - width / 2 + 0.105, 1.02 - height / 2, faceZ + 0.055);
+                    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), handleMat);
+                    knob.position.set(width * 0.84 - width / 2 + 0.215, 1.02 - height / 2, faceZ + 0.055);
+                    handleGroup.add(plate, lever, knob);
+                } else {
+                    // 문짝의 앞면은 X 방향. 손잡이는 문폭 방향(Z)으로 뻗음.
+                    const faceX = thickness / 2 + 0.012;
+                    const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.025, 16), handleMat);
+                    plate.rotation.z = Math.PI / 2;
+                    plate.position.set(faceX, 1.02 - height / 2, width * 0.84 - width / 2);
+                    const lever = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, 0.22, 10), handleMat);
+                    lever.rotation.x = Math.PI / 2;
+                    lever.position.set(faceX + 0.055, 1.02 - height / 2, width * 0.84 - width / 2 + 0.105);
+                    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), handleMat);
+                    knob.position.set(faceX + 0.055, 1.02 - height / 2, width * 0.84 - width / 2 + 0.215);
+                    handleGroup.add(plate, lever, knob);
+                }
+                handleGroup.traverse((part) => { if (part.isMesh) { part.castShadow = false; part.receiveShadow = false; } });
+                doorMesh.add(handleGroup);
+
+                doorColliders.push(closedBox);
+
+                const doorEntry = {
+                    pivot,
+                    mesh: doorMesh,
+                    collider: closedBox,
+                    isOpen: false,
+                    closedAngle: 0,
+                    openAngle: swingSign * (Math.PI * 0.48)
+                };
+                animatedDoors.push(doorEntry);
+
+                interactiveObjects.push({
+                    mesh: doorMesh,
+                    type: 'door',
+                    label: '문 열기 / 닫기',
+                    data: doorEntry
+                });
+
+                return doorEntry;
+            }
+
+            // 병원 침대 (점프해서 올라갈 수 있는 구조물)
+            function createHospitalBed(x, z, rotY = 0) {
+                const group = new THREE.Group();
+                group.position.set(x, 0, z);
+                group.rotation.y = rotY;
+                scene.add(group);
+
+                const frameMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.5, roughness: 0.4 });
+                const mattressMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+                const pillowMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.8 });
+
+                const frame = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.36, 2.1), frameMat);
+                frame.position.y = 0.18;
+                frame.castShadow = true;
+                frame.receiveShadow = true;
+                group.add(frame);
+
+                const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.2, 1.96), mattressMat);
+                mattress.position.y = 0.46;
+                mattress.castShadow = true;
+                mattress.receiveShadow = true;
+                group.add(mattress);
+
+                const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.1, 0.38), pillowMat);
+                pillow.position.set(0, 0.61, -0.72);
+                group.add(pillow);
+
+                const w = rotY === 0 ? 1.1 : 2.1;
+                const d = rotY === 0 ? 2.1 : 1.1;
+                boxColliders.push({
+                    minX: x - w / 2,
+                    maxX: x + w / 2,
+                    minY: 0,
+                    maxY: 0.56,
+                    minZ: z - d / 2,
+                    maxZ: z + d / 2
+                });
+            }
+
+            // 진료 책상 (단서/열쇠가 놓이는 구조물)
+            function createMedicalDesk(x, z, rotY = 0) {
+                const group = new THREE.Group();
+                group.position.set(x, 0, z);
+                group.rotation.y = rotY;
+                scene.add(group);
+
+                const deskMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.65, metalness: 0.2 });
+                const topMesh = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.12, 0.9), deskMat);
+                topMesh.position.y = 0.8;
+                topMesh.castShadow = true;
+                topMesh.receiveShadow = true;
+                group.add(topMesh);
+
+                const legMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+                [[-0.78, -0.35], [0.78, -0.35], [-0.78, 0.35], [0.78, 0.35]].forEach(([lx, lz]) => {
+                    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.74, 0.1), legMat);
+                    leg.position.set(lx, 0.37, lz);
+                    group.add(leg);
+                });
+
+                const w = rotY === 0 ? 1.8 : 0.9;
+                const d = rotY === 0 ? 0.9 : 1.8;
+                boxColliders.push({
+                    minX: x - w / 2,
+                    maxX: x + w / 2,
+                    minY: 0,
+                    maxY: 0.86,
+                    minZ: z - d / 2,
+                    maxZ: z + d / 2
+                });
+            }
+
+            // 의료 카트 / 트롤리
+            function createMedicalCart(x, z) {
+                const group = new THREE.Group();
+                group.position.set(x, 0, z);
+                scene.add(group);
+
+                const cartMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.5, metalness: 0.4 });
+                const tray1 = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.08, 0.6), cartMat);
+                tray1.position.y = 0.42;
+                const tray2 = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.08, 0.6), cartMat);
+                tray2.position.y = 0.82;
+                group.add(tray1, tray2);
+
+                [[-0.36, -0.24], [0.36, -0.24], [-0.36, 0.24], [0.36, 0.24]].forEach(([px, pz]) => {
+                    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.85, 8), cartMat);
+                    pole.position.set(px, 0.425, pz);
+                    group.add(pole);
+                });
+
+                boxColliders.push({
+                    minX: x - 0.425,
+                    maxX: x + 0.425,
+                    minY: 0,
+                    maxY: 0.86,
+                    minZ: z - 0.3,
+                    maxZ: z + 0.3
+                });
+            }
+
+            // 대기실 벤치
+            function createHospitalBench(x, z, rotY = 0) {
+                const group = new THREE.Group();
+                group.position.set(x, 0, z);
+                group.rotation.y = rotY;
+                scene.add(group);
+
+                const seatMat = new THREE.MeshStandardMaterial({ color: 0x3b4859, roughness: 0.7 });
+                const seat = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.12, 0.55), seatMat);
+                seat.position.y = 0.46;
+                seat.castShadow = true;
+                group.add(seat);
+
+                const back = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.42, 0.08), seatMat);
+                back.position.set(0, 0.72, -0.23);
+                group.add(back);
+
+                const w = rotY === 0 ? 1.7 : 0.55;
+                const d = rotY === 0 ? 0.55 : 1.7;
+                boxColliders.push({
+                    minX: x - w / 2,
+                    maxX: x + w / 2,
+                    minY: 0,
+                    maxY: 0.52,
+                    minZ: z - d / 2,
+                    maxZ: z + d / 2
+                });
+            }
+
+            // 약품 캐비닛 / 보관함 (올라갈 수 있는 높이)
+            function createMedicalCabinet(x, z, height = 1.2) {
+                createBox(x, height / 2, z, 0.95, height, 0.75, 0x3f4956);
+            }
+
+            // 링거 거치대
+            function createIVStand(x, z) {
+                const group = new THREE.Group();
+                group.position.set(x, 0, z);
+                scene.add(group);
+
+                const poleMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, metalness: 0.75, roughness: 0.25 });
+                const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.06, 12), poleMat);
+                base.position.y = 0.03;
+                const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.85, 8), poleMat);
+                pole.position.y = 0.95;
+                const bag = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.14, 0.22, 0.06),
+                    new THREE.MeshStandardMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.7 })
+                );
+                bag.position.set(0.12, 1.75, 0);
+                group.add(base, pole, bag);
+
+                boxColliders.push({
+                    minX: x - 0.3,
+                    maxX: x + 0.3,
+                    minY: 0,
+                    maxY: 1.85,
+                    minZ: z - 0.3,
+                    maxZ: z + 0.3
+                });
+            }
+
+            // 바닥 및 천장 (완전히 막힌 병원 천장)
+            const floorMesh = new THREE.Mesh(
+                new THREE.PlaneGeometry(40, 40),
+                new THREE.MeshStandardMaterial({ color: 0x1e2229, roughness: 0.88 })
+            );
+            floorMesh.rotation.x = -Math.PI / 2;
+            floorMesh.receiveShadow = true;
+            scene.add(floorMesh);
+
+            const ceilingMesh = new THREE.Mesh(
+                new THREE.PlaneGeometry(40, 40),
+                new THREE.MeshStandardMaterial({ color: 0x16191f, roughness: 0.95 })
+            );
+            ceilingMesh.rotation.x = Math.PI / 2;
+            ceilingMesh.position.y = wallH;
+            scene.add(ceilingMesh);
+
+            // 건물 외벽 (x: -20..20, z: -20..20)
+            createBox(0, yWall, -20, 40.8, wallH, 0.8, 0x262b34);
+            createBox(0, yWall, 20, 40.8, wallH, 0.8, 0x262b34);
+            createBox(-20, yWall, 0, 0.8, wallH, 40.8, 0x262b34);
+            createBox(20, yWall, 0, 0.8, wallH, 40.8, 0x262b34);
+
+            // 중앙 복도 구획 벽 (x: -5.5 및 x: 5.5)
+            createBox(-5.5, yWall, 15.5, 0.7, wallH, 9.0, 0x2a303a);
+            createBox(-5.5, yWall, 5.7, 0.7, wallH, 5.0, 0x2a303a);
+            createBox(-5.5, yWall, 0.0, 0.7, wallH, 5.0, 0x2a303a);
+            createBox(-5.5, yWall, -13.5, 0.7, wallH, 13.0, 0x2a303a);
+
+            createBox(5.5, yWall, 15.5, 0.7, wallH, 9.0, 0x2a303a);
+            createBox(5.5, yWall, 5.7, 0.7, wallH, 5.0, 0x2a303a);
+            createBox(5.5, yWall, 0.0, 0.7, wallH, 5.0, 0x2a303a);
+            createBox(5.5, yWall, -13.5, 0.7, wallH, 13.0, 0x2a303a);
+
+            // =========================================================
+            // 5. 여러 병원 방과 출입문 배치 (구역 1 ~ 구역 9 - 중앙 출입구 기준)
+            // =========================================================
+            // --- 구역 1: 남서쪽 [응급 접수실] (중앙 출입구: x=-8, z=11 / x=-2, z=15.5) ---
+            // 남측 벽(z=11, x=-14..-2, 폭 12 -> 중앙 x=-8에 2.2m 출입구: -14..-9.1, -6.9..-2)
+            createBox(-11.55, yWall, 11, 4.9, wallH, 0.7, 0x2d343d);
+            createBox(-4.45, yWall, 11, 4.9, wallH, 0.7, 0x2d343d);
+            // 동측 벽(x=-2, z=11..20, 길이 9 -> 중앙 z=15.5에 2.2m 출입구: 11..14.4, 16.6..20)
+            createBox(-2, yWall, 12.7, 0.7, wallH, 3.4, 0x2d343d);
+            createBox(-2, yWall, 18.3, 0.7, wallH, 3.4, 0x2d343d);
+            createHospitalDoor(-6.9, 11, 2.2, 2.7, 0.16, 'x', 1, 0x475569);
+            createHospitalDoor(-2, 14.4, 2.2, 2.7, 0.16, 'z', -1, 0x475569);
+
+            createMedicalDesk(-13, 13.5, 0);
+            createMedicalCart(-15.5, 13.5);
+            createHospitalBench(-8.5, 18.2, 0);
+            createMedicalCabinet(-17.5, 18, 1.15);
+            createMedicalCabinet(-17.5, 16.5, 1.85);
+
+            // --- 구역 2: 남동쪽 [입원 병동] (중앙 출입구: x=10, z=11 / x=4, z=15.5) ---
+            // 남측 벽(z=11, x=4..16, 폭 12 -> 중앙 x=10에 2.2m 출입구: 4..8.9, 11.1..16)
+            createBox(6.45, yWall, 11, 4.9, wallH, 0.7, 0x23272e);
+            createBox(13.55, yWall, 11, 4.9, wallH, 0.7, 0x23272e);
+            // 서측 벽(x=4, z=11..20, 길이 9 -> 중앙 z=15.5에 2.2m 출입구: 11..14.4, 16.6..20)
+            createBox(4, yWall, 12.7, 0.7, wallH, 3.4, 0x23272e);
+            createBox(4, yWall, 18.3, 0.7, wallH, 3.4, 0x23272e);
+            createHospitalDoor(8.9, 11, 2.2, 2.7, 0.16, 'x', -1, 0x3f4754);
+            createHospitalDoor(4, 14.4, 2.2, 2.7, 0.16, 'z', 1, 0x3f4754);
+
+            createHospitalBed(8.5, 17.5, 0);
+            createHospitalBed(13.5, 17.5, 0);
+            createHospitalBed(17.5, 14.0, Math.PI / 2);
+            createMedicalCart(11.0, 14.5);
+            createMedicalCabinet(17.8, 18.0, 1.25);
+            createIVStand(9.5, 17.0);
+            createIVStand(14.5, 17.0);
+
+            // --- 구역 3: 중앙 메인 복도 & 간호 스테이션 ---
+            createBox(-7.5, yWall, 0, 1.2, wallH, 1.2, 0x333a45);
+            createBox(7.5, yWall, 0, 1.2, wallH, 1.2, 0x333a45);
+            createHospitalBench(-4.2, 6.5, Math.PI / 2);
+            createHospitalBench(4.2, 6.5, -Math.PI / 2);
+            createHospitalBench(-4.2, -5.5, Math.PI / 2);
+            createHospitalBench(4.2, -5.5, -Math.PI / 2);
+            createMedicalCart(2.3, 2.5);
+            createMedicalDesk(0, 2.5, 0);
+            createBox(-2.2, 0.55, 2.5, 1.1, 1.1, 1.1, 0x374151);
+            createMedicalCart(-2.2, -9.5);
+            createMedicalCabinet(2.4, -9.5, 1.2);
+
+            // --- 구역 4: 북서쪽 [중환자실 / 수술실] (중앙 출입구: x=-12, z=-7 / x=-6.5, z=-13.5) ---
+            // 북측 벽(z=-7, x=-17.5..-6.5, 폭 11 -> 중앙 x=-12에 2.2m 출입구: -17.5..-13.1, -10.9..-6.5)
+            createBox(-15.3, yWall, -7, 4.4, wallH, 0.7, 0x23272e);
+            createBox(-8.7, yWall, -7, 4.4, wallH, 0.7, 0x23272e);
+            // 동측 벽(x=-6.5, z=-20..-7, 길이 13 -> 중앙 z=-13.5에 2.2m 출입구: -20..-14.6, -12.4..-7)
+            createBox(-6.5, yWall, -17.3, 0.7, wallH, 5.4, 0x23272e);
+            createBox(-6.5, yWall, -9.7, 0.7, wallH, 5.4, 0x23272e);
+            createHospitalDoor(-10.9, -7, 2.2, 2.7, 0.16, 'x', 1, 0x3f4754);
+            createHospitalDoor(-6.5, -14.6, 2.2, 2.7, 0.16, 'z', -1, 0x3f4754);
+
+            createHospitalBed(-15.5, -15.5, 0);
+            createHospitalBed(-11.0, -15.5, 0);
+            createHospitalBed(-15.5, -10.5, 0);
+            createMedicalCart(-11.0, -11.0);
+            createMedicalDesk(-13.5, -8.6, 0);
+            createMedicalCabinet(-18.2, -10.0, 1.1);
+            createMedicalCabinet(-18.2, -11.5, 1.75);
+            createIVStand(-14.5, -15.0);
+            createIVStand(-10.0, -15.0);
+
+            // --- 구역 5: 북동쪽 [약제실 및 배수구실] (중앙 출입구: x=12, z=-7 / x=6.5, z=-13.5) ---
+            // 북측 벽(z=-7, x=6.5..17.5, 폭 11 -> 중앙 x=12에 2.2m 출입구: 6.5..10.9, 13.1..17.5)
+            createBox(8.7, yWall, -7, 4.4, wallH, 0.7, 0x23272e);
+            createBox(15.3, yWall, -7, 4.4, wallH, 0.7, 0x23272e);
+            // 서측 벽(x=6.5, z=-20..-7, 길이 13 -> 중앙 z=-13.5에 2.2m 출입구: -20..-14.6, -12.4..-7)
+            createBox(6.5, yWall, -17.3, 0.7, wallH, 5.4, 0x23272e);
+            createBox(6.5, yWall, -9.7, 0.7, wallH, 5.4, 0x23272e);
+            createHospitalDoor(10.9, -7, 2.2, 2.7, 0.16, 'x', -1, 0x3f4754);
+            createHospitalDoor(6.5, -14.6, 2.2, 2.7, 0.16, 'z', 1, 0x3f4754);
+
+            createMedicalDesk(11.0, -10.5, 0);
+            createMedicalCart(14.2, -10.5);
+            createMedicalCabinet(11.5, -17.8, 1.25);
+            createMedicalCabinet(18.0, -11.0, 1.15);
+            createMedicalCabinet(18.0, -12.6, 1.8);
+            createIVStand(12.5, -15.5);
+
+            // --- 구역 6: 서측 [원장실] (중앙 출입구: x=-9.3, z=0) ---
+            createBox(-14.5, yWall, 2.5, 11, wallH, 0.7, 0x262b34);
+            createBox(-14.5, yWall, -2.5, 11, wallH, 0.7, 0x262b34);
+            // 동측 벽(x=-9.3, z=-2.5..2.5, 길이 5 -> 중앙 z=0에 2.0m 출입구: -2.5..-1.0, 1.0..2.5)
+            createBox(-9.3, yWall, -1.75, 0.7, wallH, 1.5, 0x262b34);
+            createBox(-9.3, yWall, 1.75, 0.7, wallH, 1.5, 0x262b34);
+            createHospitalDoor(-9.3, -1.0, 2.0, 2.7, 0.16, 'z', -1, 0x4b5563);
+            createMedicalDesk(-15.5, 0, Math.PI / 2);
+            createMedicalCabinet(-18.4, 1.3, 1.2);
+            createMedicalCabinet(-18.4, -1.3, 1.6);
+
+            // --- 구역 7: 동측 [격리 병실] (중앙 출입구: x=9.3, z=0) ---
+            createBox(14.5, yWall, 2.5, 11, wallH, 0.7, 0x262b34);
+            createBox(14.5, yWall, -2.5, 11, wallH, 0.7, 0x262b34);
+            // 서측 벽(x=9.3, z=-2.5..2.5, 길이 5 -> 중앙 z=0에 2.0m 출입구: -2.5..-1.0, 1.0..2.5)
+            createBox(9.3, yWall, -1.75, 0.7, wallH, 1.5, 0x262b34);
+            createBox(9.3, yWall, 1.75, 0.7, wallH, 1.5, 0x262b34);
+            createHospitalDoor(9.3, -1.0, 2.0, 2.7, 0.16, 'z', 1, 0x4b5563);
+            createHospitalBed(14.5, 0.8, Math.PI / 2);
+            createHospitalBed(14.5, -1.0, Math.PI / 2);
+            createMedicalCart(11.5, 0);
+
+            // --- 구역 8: 남서측 [진료실] (중앙 출입구: x=-9.3, z=5.7) ---
+            createBox(-14.5, yWall, 8.2, 11, wallH, 0.7, 0x262b34);
+            createBox(-14.5, yWall, 3.2, 11, wallH, 0.7, 0x262b34);
+            // 동측 벽(x=-9.3, z=3.2..8.2, 길이 5 -> 중앙 z=5.7에 2.0m 출입구: 3.2..4.7, 6.7..8.2)
+            createBox(-9.3, yWall, 3.95, 0.7, wallH, 1.5, 0x262b34);
+            createBox(-9.3, yWall, 7.45, 0.7, wallH, 1.5, 0x262b34);
+            createHospitalDoor(-9.3, 4.7, 2.0, 2.7, 0.16, 'z', -1, 0x4b5563);
+            createMedicalDesk(-15.5, 5.7, Math.PI / 2);
+            createMedicalCart(-12.5, 5.7);
+
+            // --- 구역 9: 남동측 [회복실] (중앙 출입구: x=9.3, z=5.7) ---
+            createBox(14.5, yWall, 8.2, 11, wallH, 0.7, 0x262b34);
+            createBox(14.5, yWall, 3.2, 11, wallH, 0.7, 0x262b34);
+            // 서측 벽(x=9.3, z=3.2..8.2, 길이 5 -> 중앙 z=5.7에 2.0m 출입구: 3.2..4.7, 6.7..8.2)
+            createBox(9.3, yWall, 3.95, 0.7, wallH, 1.5, 0x262b34);
+            createBox(9.3, yWall, 7.45, 0.7, wallH, 1.5, 0x262b34);
+            createHospitalDoor(9.3, 4.7, 2.0, 2.7, 0.16, 'z', 1, 0x4b5563);
+            createHospitalBed(15.0, 5.7, Math.PI / 2);
+            createIVStand(13.2, 5.7);
+
+            // =========================================================
+            // 6. 숨겨진 배수구 열쇠 & 지하실 배수구 / 지하실 공간
+            // =========================================================
+            // 중환자실 진료 책상(-13.5, 0.86, -8.6) 위에 숨겨진 녹슨 배수구 열쇠
+            const keyGroup = new THREE.Group();
+            keyGroup.position.set(-13.5, 1.02, -8.6);
+
+            const keyMat = new THREE.MeshStandardMaterial({
+                color: 0xf59e0b,
+                emissive: 0xb45309,
+                emissiveIntensity: 0.45,
+                metalness: 0.75,
+                roughness: 0.3
+            });
+            const keyRing = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.032, 8, 16), keyMat);
+            keyRing.position.set(-0.12, 0, 0);
+
+            const keyBlade = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.04, 0.04), keyMat);
+            keyBlade.position.set(0.08, 0, 0);
+
+            keyGroup.add(keyRing, keyBlade);
+            scene.add(keyGroup);
+
+            const keyHitbox = new THREE.Mesh(
+                new THREE.BoxGeometry(0.65, 0.65, 0.65),
+                new THREE.MeshBasicMaterial({ visible: false })
+            );
+            keyHitbox.position.copy(keyGroup.position);
+            scene.add(keyHitbox);
+
+            interactiveObjects.push({
+                mesh: keyHitbox,
+                type: 'key',
+                label: '녹슨 배수구 열쇠 줍기',
+                data: { group: keyGroup, collected: false }
+            });
+
+            // 약제실 바닥의 지하실 배수구 (x: 15.5, z: -16.5)
+            const drainCoverMat = new THREE.MeshStandardMaterial({
+                color: 0x3f3f46,
+                emissive: 0x7f1d1d,
+                emissiveIntensity: 0.25,
+                metalness: 0.7,
+                roughness: 0.4
+            });
+            const drainCover = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 1.5), drainCoverMat);
+            drainCover.position.set(15.5, 0.04, -16.5);
+            drainCover.receiveShadow = true;
+            scene.add(drainCover);
+
+            interactiveObjects.push({
+                mesh: drainCover,
+                type: 'drain',
+                label: '지하실 배수구 조사',
+                data: { unlocked: false }
+            });
+
+            // 아담한 지하실 공간 (지상 아래 y: -8 ~ -4.2, x: 12..19, z: -20..-13)
+            const basementCenter = { x: 15.5, y: -6.2, z: -16.5 };
+            const basementFloor = new THREE.Mesh(
+                new THREE.PlaneGeometry(7.2, 7.2),
+                new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.9 })
+            );
+            basementFloor.rotation.x = -Math.PI / 2;
+            basementFloor.position.set(basementCenter.x, basementCenter.y, basementCenter.z);
+            scene.add(basementFloor);
+
+            const basementCeiling = new THREE.Mesh(
+                new THREE.PlaneGeometry(7.2, 7.2),
+                new THREE.MeshStandardMaterial({ color: 0x111114, roughness: 0.95 })
+            );
+            basementCeiling.rotation.x = Math.PI / 2;
+            basementCeiling.position.set(basementCenter.x, basementCenter.y + 3.4, basementCenter.z);
+            scene.add(basementCeiling);
+
+            // 지하실 4면 벽 (y: -6.2 ~ -2.8)
+            const bWallH = 3.4;
+            const bWallY = basementCenter.y + bWallH / 2;
+            const bWallMat = new THREE.MeshStandardMaterial({ color: 0x202228, roughness: 0.85 });
+            function addBasementWall(x, z, w, d) {
+                const m = new THREE.Mesh(new THREE.BoxGeometry(w, bWallH, d), bWallMat);
+                m.position.set(x, bWallY, z);
+                scene.add(m);
+            }
+            addBasementWall(basementCenter.x, basementCenter.z - 3.5, 7.2, 0.4);
+            addBasementWall(basementCenter.x, basementCenter.z + 3.5, 7.2, 0.4);
+            addBasementWall(basementCenter.x - 3.5, basementCenter.z, 0.4, 7.2);
+            addBasementWall(basementCenter.x + 3.5, basementCenter.z, 0.4, 7.2);
+
+            // 지하실 붉은 비상등
+            const basementLight = new THREE.PointLight(0xef4444, 1.35, 9, 1.8);
+            basementLight.position.set(basementCenter.x, basementCenter.y + 2.8, basementCenter.z);
+            scene.add(basementLight);
+
+            // 지하실 복귀 사다리 상호작용 (지하실 중앙 북쪽)
+            const ladderMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(0.9, 1.6, 0.25),
+                new THREE.MeshStandardMaterial({ color: 0x9ca3af, metalness: 0.7, roughness: 0.3 })
+            );
+            ladderMesh.position.set(basementCenter.x, basementCenter.y + 0.8, basementCenter.z - 2.6);
+            scene.add(ladderMesh);
+
+            interactiveObjects.push({
+                mesh: ladderMesh,
+                type: 'ladderUp',
+                label: '지상으로 올라가기',
+                data: {}
+            });
+
+            // =========================================================
+            // 7. 4개의 단서 (3개는 병원 내/구조물 위, 1개는 아담한 지하실)
+            // =========================================================
+            const cluesData = [
+                {
+                    id: 1,
+                    title: '응급실 접수 일지',
+                    body: '11월 13일 밤, 이상 증세를 보인 환자 4명이 실려 왔고 문이 모두 잠겼다. 비상구 잠금 장치를 풀려면 네 개의 기록 조각이 필요하다.',
+                    pos: [-13.0, 1.12, 13.5], // 응급 접수실 책상 위
+                    isBasement: false
+                },
+                {
+                    id: 2,
+                    title: '입원 병동 차트',
+                    body: '복도의 형광등 아래는 비교적 안전하지만, 어두운 병실과 약제실에는 그림자가 배회한다. 문을 닫아 두면 녀석이 쉽게 들어오지 못한다.',
+                    pos: [13.5, 0.96, 17.5], // 입원 병동 침대 위 (점프해서 올라갈 수 있음)
+                    isBasement: false
+                },
+                {
+                    id: 3,
+                    title: '원장실 비밀 메모',
+                    body: '지하 배수구 열쇠는 북서쪽 중환자실 진료 책상 위에 숨겨 두었다. 진짜 비상구 암호는 지하실 깊숙한 곳에 있다.',
+                    pos: [-15.5, 1.12, 0.0], // 원장실 책상 위
+                    isBasement: false
+                },
+                {
+                    id: 4,
+                    title: '지하실 최종 봉인 해제 기록',
+                    body: '모든 단서가 모였다. 이제 지상으로 올라가 북쪽 끝 비상구로 향하라. 문이 열려 있을 것이다.',
+                    pos: [basementCenter.x + 1.4, basementCenter.y + 0.95, basementCenter.z + 1.3], // 아담한 지하실 구석 단서대 위
+                    isBasement: true
+                }
+            ];
+
+            // 지하실 단서받침대
+            const basementPedestal = new THREE.Mesh(
+                new THREE.BoxGeometry(0.9, 0.72, 0.9),
+                new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.7 })
+            );
+            basementPedestal.position.set(basementCenter.x + 1.4, basementCenter.y + 0.36, basementCenter.z + 1.3);
+            scene.add(basementPedestal);
+
+            const clueMeshes = [];
+            let foundClues = 0;
+
+            cluesData.forEach((c) => {
+                const orbMat = new THREE.MeshStandardMaterial({
+                    color: 0xf87171,
+                    emissive: 0xdc2626,
+                    emissiveIntensity: 0.85,
+                    roughness: 0.25,
+                    metalness: 0.2
+                });
+                const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 1), orbMat);
+                orb.position.set(c.pos[0], c.pos[1], c.pos[2]);
+                scene.add(orb);
+
+                const hitbox = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.75, 0.75, 0.75),
+                    new THREE.MeshBasicMaterial({ visible: false })
+                );
+                hitbox.position.copy(orb.position);
+                scene.add(hitbox);
+
+                const clueEntry = {
+                    ...c,
+                    orb,
+                    hitbox,
+                    found: false
+                };
+                clueMeshes.push(clueEntry);
+
+                interactiveObjects.push({
+                    mesh: hitbox,
+                    type: 'clue',
+                    label: `단서 #${c.id} 조사하기`,
+                    data: clueEntry
+                });
+            });
+
+            // =========================================================
+            // 8. 북쪽 끝 탈출구 (4개 단서 수집 시 해금)
+            // =========================================================
+            const exitGroup = new THREE.Group();
+            exitGroup.position.set(0, 0, -19.85);
+
+            // 비상구 금속 문틀과 문짝
+            const exitFrameMat = new THREE.MeshStandardMaterial({ color: 0x263238, metalness: 0.72, roughness: 0.38 });
+            const exitFrameSideL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.18, 0.34), exitFrameMat);
+            exitFrameSideL.position.set(-1.48, 1.59, 0);
+            exitGroup.add(exitFrameSideL);
+            const exitFrameSideR = exitFrameSideL.clone();
+            exitFrameSideR.position.x = 1.48;
+            exitGroup.add(exitFrameSideR);
+            const exitFrameTop = new THREE.Mesh(new THREE.BoxGeometry(3.12, 0.16, 0.34), exitFrameMat);
+            exitFrameTop.position.set(0, 3.18, 0);
+            exitGroup.add(exitFrameTop);
+
+            const exitDoorMat = new THREE.MeshStandardMaterial({
+                color: 0x52616a,
+                metalness: 0.62,
+                roughness: 0.42,
+                emissive: 0x10251b,
+                emissiveIntensity: 0.12
+            });
+            const exitDoor = new THREE.Mesh(new THREE.BoxGeometry(2.78, 3.0, 0.2), exitDoorMat);
+            exitDoor.position.set(0, 1.5, 0);
+            exitGroup.add(exitDoor);
+
+            // 문 안쪽의 세로 보강 패널과 하단 킥 플레이트
+            const insetMat = new THREE.MeshStandardMaterial({ color: 0x3d4b52, metalness: 0.55, roughness: 0.48 });
+            const doorInset = new THREE.Mesh(new THREE.BoxGeometry(2.48, 2.42, 0.035), insetMat);
+            doorInset.position.set(0, 1.62, 0.118);
+            exitGroup.add(doorInset);
+            const kickPlate = new THREE.Mesh(
+                new THREE.BoxGeometry(2.48, 0.34, 0.045),
+                new THREE.MeshStandardMaterial({ color: 0x9aa6ac, metalness: 0.82, roughness: 0.3 })
+            );
+            kickPlate.position.set(0, 0.25, 0.145);
+            exitGroup.add(kickPlate);
+
+            // 비상 시 몸으로 밀어 여는 가로형 패닉 푸시바
+            const pushBarMat = new THREE.MeshStandardMaterial({ color: 0xd9e0e3, metalness: 0.9, roughness: 0.22 });
+            const pushBar = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.105, 0.12), pushBarMat);
+            pushBar.position.set(0, 1.42, 0.23);
+            exitGroup.add(pushBar);
+            const pushBracketGeo = new THREE.BoxGeometry(0.12, 0.22, 0.13);
+            [-0.78, 0.78].forEach((x) => {
+                const bracket = new THREE.Mesh(pushBracketGeo, pushBarMat);
+                bracket.position.set(x, 1.42, 0.2);
+                exitGroup.add(bracket);
+            });
+
+            // 초록색 비상구 표지판: 달리는 사람 픽토그램 + 비상구 / EXIT
+            const signCanvas = document.createElement('canvas');
+            signCanvas.width = 640;
+            signCanvas.height = 180;
+            const signCtx = signCanvas.getContext('2d');
+            signCtx.fillStyle = '#087a3c';
+            signCtx.fillRect(0, 0, 640, 180);
+            signCtx.strokeStyle = '#eafff0';
+            signCtx.lineWidth = 9;
+            signCtx.strokeRect(5, 5, 630, 170);
+            signCtx.fillStyle = '#ffffff';
+            // 달리는 사람 픽토그램
+            signCtx.beginPath(); signCtx.arc(92, 48, 17, 0, Math.PI * 2); signCtx.fill();
+            signCtx.lineWidth = 17; signCtx.lineCap = 'round'; signCtx.lineJoin = 'round';
+            signCtx.beginPath();
+            signCtx.moveTo(88, 72); signCtx.lineTo(118, 96); signCtx.lineTo(147, 88);
+            signCtx.moveTo(113, 91); signCtx.lineTo(91, 126); signCtx.lineTo(62, 151);
+            signCtx.moveTo(111, 94); signCtx.lineTo(137, 132); signCtx.lineTo(168, 148);
+            signCtx.moveTo(91, 78); signCtx.lineTo(55, 92); signCtx.stroke();
+            // 진행 방향 화살표
+            signCtx.lineWidth = 12;
+            signCtx.beginPath(); signCtx.moveTo(178, 92); signCtx.lineTo(222, 92); signCtx.lineTo(205, 74); signCtx.moveTo(222, 92); signCtx.lineTo(205, 110); signCtx.stroke();
+            signCtx.textAlign = 'left';
+            signCtx.fillStyle = '#ffffff';
+            signCtx.font = 'bold 62px sans-serif';
+            signCtx.fillText('비상구', 252, 83);
+            signCtx.font = 'bold 40px sans-serif';
+            signCtx.fillText('EXIT', 255, 137);
+            const signTexture = new THREE.CanvasTexture(signCanvas);
+            signTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            const signPanel = new THREE.Mesh(
+                new THREE.BoxGeometry(2.55, 0.72, 0.13),
+                new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x7dffad, emissiveIntensity: 0.45, map: signTexture, roughness: 0.35 })
+            );
+            signPanel.position.set(0, 3.68, 0.16);
+            exitGroup.add(signPanel);
+
+            // 문 경첩과 잠금장치 디테일
+            const hingeMat = new THREE.MeshStandardMaterial({ color: 0xb0bec5, metalness: 0.88, roughness: 0.25 });
+            [0.42, 1.48, 2.54].forEach((y) => {
+                const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.2, 0.24), hingeMat);
+                hinge.position.set(-1.36, y, 0.08);
+                exitGroup.add(hinge);
+            });
+            const lockBox = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.3, 0.12), hingeMat);
+            lockBox.position.set(1.18, 1.42, 0.19);
+            exitGroup.add(lockBox);
+
+            scene.add(exitGroup);
+
+            interactiveObjects.push({
+                mesh: exitDoor,
+                type: 'exit',
+                label: '비상구 탈출 시도',
+                data: {}
+            });
+
+            // =========================================================
+            // 9. 3인칭 플레이어 & 손전등
+            // =========================================================
+            const playerGroup = new THREE.Group();
+            playerGroup.position.set(0, 0, 16.5);
+            scene.add(playerGroup);
+
+            const bodyMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.65 });
+            const headMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.7 });
+
+            // r128 호환 캡슐형 몸통 (원기둥 + 양끝 반구)
+            const torsoGroup = new THREE.Group();
+            torsoGroup.position.y = 0.85;
+            const cylinderTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.75, 12), bodyMat);
+            cylinderTorso.castShadow = true;
+            const capTop = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8), bodyMat);
+            capTop.position.y = 0.375;
+            const capBottom = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8), bodyMat);
+            capBottom.position.y = -0.375;
+            torsoGroup.add(cylinderTorso, capTop, capBottom);
+            playerGroup.add(torsoGroup);
+
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 16), headMat);
+            // 1인칭 시점에서는 아래쪽 몸통/머리가 보이지 않도록 숨김 처리
+            torsoGroup.visible = false;
+            head.visible = false;
+
+            // 손전등 (SpotLight)
+            const flashlight = new THREE.SpotLight(0xfff7e6, 3.2, 26, Math.PI / 4.4, 0.45, 1.35);
+            flashlight.position.set(0.32, 1.42, 0.25);
+            flashlight.castShadow = true;
+            playerGroup.add(flashlight);
+
+            const flashlightTarget = new THREE.Object3D();
+            flashlightTarget.position.set(0.25, 1.05, -8.5);
+            playerGroup.add(flashlightTarget);
+            flashlight.target = flashlightTarget;
+
+            const playerRadius = 0.36;
+            const playerHeight = 1.78;
+            const eyeHeight = 1.62;
+            let playerY = 0;
+            let playerVelY = 0;
+            let isGrounded = true;
+            let inBasement = false;
+
+            // 카메라 궤도 각도 (아래로 시점 내리기 포함)
+            let cameraYaw = 0;
+            let cameraPitch = 0.24;
+            const minPitch = -0.62; // 아래로 충분히 내려다볼 수 있도록 허용
+            const maxPitch = 0.92;
+
+            // =========================================================
+            // 10. 추격하는 괴물 (첫 번째 사진의 귀신 이미지)
+            // =========================================================
+            const ghostGroup = new THREE.Group();
+            const ghostState = {
+                x: 0,
+                z: -12.5,
+                speed: 3.15,
+                stuckTimer: 0,
+                lastX: 0,
+                lastZ: -12.5,
+                unstuckDirX: 0,
+                unstuckDirZ: 0,
+                unstuckTime: 0
+            };
+            ghostGroup.position.set(ghostState.x, 0, ghostState.z);
+            scene.add(ghostGroup);
+
+            // 사진 속 긴 천 귀신을 입체적인 3D 모델로 구성
+            const ghostClothMat = new THREE.MeshStandardMaterial({
+                color: 0x77766f, roughness: 1.0, metalness: 0.0,
+                side: THREE.DoubleSide
+            });
+            const ghostFoldMats = [
+                new THREE.MeshStandardMaterial({ color: 0x4a4b49, roughness: 1, side: THREE.DoubleSide }),
+                new THREE.MeshStandardMaterial({ color: 0xaaa79b, roughness: 1, side: THREE.DoubleSide }),
+                new THREE.MeshStandardMaterial({ color: 0x62635f, roughness: 1, side: THREE.DoubleSide })
+            ];
+            const ghostDarkMat = new THREE.MeshStandardMaterial({ color: 0x101312, roughness: 1 });
+            const ghostSkinMat = new THREE.MeshStandardMaterial({ color: 0x555a56, roughness: 1 });
+
+            // 불규칙한 밑단과 주름이 있는 천 로브: 평면 이미지가 아닌 실제 곡면 메시
+            const robeGeo = (() => {
+                const rings = 34, sides = 48, positions = [], indices = [], uvs = [];
+                for (let j = 0; j <= rings; j++) {
+                    const v = j / rings;
+                    const y = 0.52 + v * 2.42;
+                    const base = 0.22 + 0.47 * Math.pow(v, 0.72);
+                    for (let i = 0; i <= sides; i++) {
+                        const a = i / sides * Math.PI * 2;
+                        const pleat = 0.045 * Math.sin(a * 9 + v * 5) + 0.022 * Math.sin(a * 15 - v * 8);
+                        const hemWave = (1 - v) * 0.055 * Math.sin(a * 7 + 1.2);
+                        const r = base + pleat + hemWave;
+                        positions.push(Math.cos(a) * r, y + hemWave * 0.65, Math.sin(a) * r);
+                        uvs.push(i / sides, v);
+                    }
+                }
+                for (let j = 0; j < rings; j++) for (let i = 0; i < sides; i++) {
+                    const a = j * (sides + 1) + i, b = a + sides + 1;
+                    indices.push(a, b, a + 1, b, b + 1, a + 1);
+                }
+                const g = new THREE.BufferGeometry();
+                g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+                g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+                g.setIndex(indices); g.computeVertexNormals(); return g;
+            })();
+            const robe = new THREE.Mesh(robeGeo, ghostClothMat);
+            robe.castShadow = true; robe.receiveShadow = true; ghostGroup.add(robe);
+
+            // 어깨와 머리를 덮는 깊은 후드
+            const hood = new THREE.Mesh(new THREE.SphereGeometry(0.34, 20, 16), ghostDarkMat);
+            hood.scale.set(0.82, 1.12, 0.82); hood.position.set(0, 3.04, 0.015);
+            hood.castShadow = true; ghostGroup.add(hood);
+            const hoodDrape = new THREE.Mesh(new THREE.SphereGeometry(0.43, 20, 14, 0, Math.PI * 2, 0.18, Math.PI * 0.82), ghostClothMat);
+            hoodDrape.scale.set(1.15, 1.15, 1.0); hoodDrape.position.set(0, 2.92, 0);
+            hoodDrape.castShadow = true; ghostGroup.add(hoodDrape);
+
+            // 천 표면을 따라 흐르는 굵고 가는 주름
+            for (let k = 0; k < 13; k++) {
+                const a = k / 13 * Math.PI * 2;
+                const pts = [];
+                for (let n = 0; n <= 12; n++) {
+                    const v = n / 12;
+                    const y = 0.62 + v * 2.18;
+                    const r = 0.24 + 0.45 * Math.pow(v, 0.72) + 0.035 * Math.sin(v * 13 + k);
+                    const ang = a + 0.035 * Math.sin(v * 9 + k * 2);
+                    pts.push(new THREE.Vector3(Math.cos(ang) * r, y, Math.sin(ang) * r));
+                }
+                const curve = new THREE.CatmullRomCurve3(pts);
+                const fold = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, k % 3 === 0 ? 0.018 : 0.009, 5, false), ghostFoldMats[k % ghostFoldMats.length]);
+                fold.castShadow = true; ghostGroup.add(fold);
+            }
+
+            // 소매 아래로 뻗은 양팔과 길고 마른 손
+            function addGhostLimb(points, radius, material, segments=8) {
+                const curve = new THREE.CatmullRomCurve3(points.map(v => new THREE.Vector3(v[0], v[1], v[2])));
+                const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 18, radius, segments, false), material);
+                mesh.castShadow = true; ghostGroup.add(mesh); return mesh;
+            }
+            addGhostLimb([[-0.36,2.62,0],[-0.58,2.35,0.02],[-0.65,1.92,0.06],[-0.62,1.52,0.1]], 0.095, ghostClothMat);
+            addGhostLimb([[0.36,2.63,0],[0.62,2.48,0.02],[0.94,2.22,0.08],[1.22,2.03,0.12],[1.43,1.88,0.12]], 0.075, ghostSkinMat);
+            // 손가락처럼 갈라진 손끝
+            addGhostLimb([[1.40,1.9,0.12],[1.53,1.82,0.14],[1.62,1.66,0.16]], 0.025, ghostSkinMat, 6);
+            addGhostLimb([[1.43,1.89,0.12],[1.59,1.88,0.13],[1.73,1.78,0.14]], 0.022, ghostSkinMat, 6);
+            addGhostLimb([[1.42,1.89,0.12],[1.56,1.98,0.1],[1.69,1.96,0.1]], 0.021, ghostSkinMat, 6);
+            addGhostLimb([[-0.62,1.55,0.1],[-0.69,1.38,0.13],[-0.72,1.25,0.14]], 0.022, ghostSkinMat, 6);
+
+            // 찢어진 천 끝과 아래로 드러난 가느다란 다리
+            for (let k = 0; k < 7; k++) {
+                const x = -0.48 + k * 0.16;
+                const tip = 0.38 + 0.13 * Math.sin(k * 1.7);
+                addGhostLimb([[x,0.72,0.02],[x + 0.025,0.52,0.04],[x + 0.055,tip,0.05]], 0.018, ghostFoldMats[k % 3], 5);
+            }
+            const leg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.035, 0.68, 8), ghostSkinMat);
+            leg1.position.set(-0.22, 0.38, 0.03); leg1.rotation.z = -0.08; leg1.castShadow = true; ghostGroup.add(leg1);
+            const leg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.032, 0.72, 8), ghostSkinMat);
+            leg2.position.set(0.23, 0.36, 0.02); leg2.rotation.z = 0.09; leg2.castShadow = true; ghostGroup.add(leg2);
+            const foot1 = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), ghostSkinMat);
+            foot1.scale.set(0.7, 0.42, 1.45); foot1.position.set(-0.23, 0.045, 0.12); ghostGroup.add(foot1);
+            const foot2 = foot1.clone(); foot2.position.x = 0.23; ghostGroup.add(foot2);
+
+            // =========================================================
+            // 11. 입력 처리 & 레이캐스팅 상호작용
+            // =========================================================
+            const keys = {};
+            const raycaster = new THREE.Raycaster();
+            const centerNDC = new THREE.Vector2(0, 0);
+            let interactionRaycastTimer = 0;
+
+            window.addEventListener('keydown', (e) => {
+                keys[e.code] = true;
+
+                if (e.code === 'Space') {
+                    if (gameState === 'modal') {
+                        e.preventDefault();
+                        closeClueModal();
+                        return;
+                    }
+                    if (gameState === 'playing' && isGrounded) {
+                        e.preventDefault();
+                        playerVelY = 6.8;
+                        isGrounded = false;
+                        audio.jump();
+                    }
+                }
+
+                if (e.code === 'KeyF' && gameState === 'playing') {
+                    flashlightOn = !flashlightOn;
+                    flashlight.intensity = flashlightOn ? 3.2 : 0;
+                    showToast(flashlightOn ? '손전등을 켰습니다.' : '손전등을 껐습니다.', 1200);
+                }
+
+                if (e.code === 'Escape' && gameState === 'modal') {
+                    closeClueModal();
+                }
+            });
+
+            window.addEventListener('keyup', (e) => {
+                keys[e.code] = false;
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (gameState !== 'playing') return;
+
+                let dx = 0;
+                let dy = 0;
+                if (document.pointerLockElement === renderer.domElement) {
+                    dx = e.movementX || 0;
+                    dy = e.movementY || 0;
+                } else {
+                    if (e.buttons === 1) {
+                        dx = e.movementX || 0;
+                        dy = e.movementY || 0;
+                    }
+                }
+
+                const sensitivity = 0.0024;
+                cameraYaw -= dx * sensitivity;
+                cameraPitch = Math.max(minPitch, Math.min(maxPitch, cameraPitch - dy * sensitivity));
+            });
+
+            renderer.domElement.addEventListener('mousedown', (e) => {
+                if (e.button !== 0 || gameState !== 'playing') return;
+                audio.init();
+
+                if (document.pointerLockElement !== renderer.domElement && renderer.domElement.requestPointerLock) {
+                    try {
+                        renderer.domElement.requestPointerLock();
+                    } catch (err) {}
+                }
+
+                triggerInteraction();
+            });
+
+            function updateInteractionRaycast() {
+                currentInteractTarget = null;
+                if (interactPromptEl && interactPromptEl.classList) {
+                    interactPromptEl.classList.remove('visible');
+                }
+                if (crosshairEl && crosshairEl.classList) {
+                    crosshairEl.classList.remove('interactable');
+                }
+
+                if (gameState !== 'playing') return;
+
+                raycaster.setFromCamera(centerNDC, camera);
+                const candidateMeshes = interactiveObjects
+                    .filter((item) => {
+                        if (item.type === 'key' && item.data.collected) return false;
+                        if (item.type === 'clue' && item.data.found) return false;
+                        if (inBasement) {
+                            return item.type === 'ladderUp' || (item.type === 'clue' && item.data.isBasement);
+                        } else {
+                            return item.type !== 'ladderUp' && !(item.type === 'clue' && item.data.isBasement);
+                        }
+                    })
+                    .map((item) => item.mesh);
+
+                const hits = raycaster.intersectObjects(candidateMeshes, false);
+                if (hits.length > 0) {
+                    const hitObj = hits[0].object;
+                    const dist = hits[0].distance;
+                    const foundItem = interactiveObjects.find((i) => i.mesh === hitObj);
+                    if (foundItem && dist <= 4.3) {
+                        currentInteractTarget = foundItem;
+                        if (interactLabelEl) {
+                            interactLabelEl.textContent = foundItem.label;
+                        }
+                        if (interactPromptEl && interactPromptEl.classList) {
+                            interactPromptEl.classList.add('visible');
+                        }
+                        if (crosshairEl && crosshairEl.classList) {
+                            crosshairEl.classList.add('interactable');
+                        }
+                    }
+                }
+            }
+
+            function triggerInteraction() {
+                if (!currentInteractTarget) return;
+
+                const target = currentInteractTarget;
+                if (target.type === 'door') {
+                    const d = target.data;
+                    d.isOpen = !d.isOpen;
+                    d.collider.active = !d.isOpen;
+                    audio.door();
+                    showToast(d.isOpen ? '문을 열었습니다.' : '문을 닫았습니다.', 1200);
+                } else if (target.type === 'key') {
+                    target.data.collected = true;
+                    target.data.group.visible = false;
+                    hasDrainKey = true;
+                    keyStatusEl.textContent = '배수구 열쇠: 보유중';
+                    keyStatusEl.className = 'text-xs font-bold px-2.5 py-1 rounded-lg bg-amber-950/80 text-amber-300 border border-amber-600/60';
+                    audio.pickup();
+                    showToast('녹슨 배수구 열쇠를 얻었습니다! 약제실의 지하실 배수구로 가보세요.', 3200);
+                } else if (target.type === 'drain') {
+                    if (!hasDrainKey) {
+                        audio.locked();
+                        showToast('잠겨 있습니다. 병원 어딘가에 배수구 열쇠가 있을 것입니다.', 2500);
+                    } else {
+                        drainUnlocked = true;
+                        audio.door();
+                        enterBasement();
+                    }
+                } else if (target.type === 'ladderUp') {
+                    audio.door();
+                    exitBasementToGround();
+                } else if (target.type === 'clue') {
+                    const c = target.data;
+                    if (!c.found) {
+                        c.found = true;
+                        c.orb.visible = false;
+                        foundClues += 1;
+                        clueCountEl.textContent = `${foundClues} / 4`;
+                        audio.pickup();
+
+                        if (foundClues >= 4) {
+                            exitUnlocked = true;
+                            exitStatusEl.textContent = '비상구: 열림!';
+                            exitStatusEl.className = 'text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-950/80 text-emerald-300 border border-emerald-500/70';
+                            exitDoorMat.color.setHex(0x607d70);
+                            exitDoorMat.emissive.setHex(0x1b5e35);
+                        }
+
+                        openClueModal(c);
+                    }
+                } else if (target.type === 'exit') {
+                    if (!exitUnlocked) {
+                        audio.locked();
+                        showToast(`단서가 부족합니다 (${foundClues}/4). 모든 단서를 찾으세요!`, 2400);
+                    } else {
+                        finishGame('escaped');
+                    }
+                }
+            }
+
+            function enterBasement() {
+                inBasement = true;
+                playerY = basementCenter.y;
+                playerVelY = 0;
+                isGrounded = true;
+                playerGroup.position.set(basementCenter.x, playerY, basementCenter.z - 1.5);
+                showToast('아담한 지하실로 내려왔습니다. 마지막 단서를 찾으세요!', 2800);
+            }
+
+            function exitBasementToGround() {
+                inBasement = false;
+                playerY = 0;
+                playerVelY = 0;
+                isGrounded = true;
+                playerGroup.position.set(15.5, 0, -14.8);
+                showToast('지상 약제실로 올라왔습니다.', 2000);
+            }
+
+            function openClueModal(clue) {
+                gameState = 'modal';
+                if (document.pointerLockElement) {
+                    try { document.exitPointerLock(); } catch (e) {}
+                }
+                clueModalTagEl.textContent = `단서 #${clue.id}`;
+                clueModalTitleEl.textContent = clue.title;
+                clueModalBodyEl.textContent = clue.body;
+                clueModalEl.classList.remove('hidden');
+                clueModalEl.classList.add('flex');
+            }
+
+            function closeClueModal() {
+                clueModalEl.classList.add('hidden');
+                clueModalEl.classList.remove('flex');
+                if (gameState === 'modal') {
+                    gameState = 'playing';
+                    try { renderer.domElement.requestPointerLock(); } catch (e) {}
+                }
+            }
+
+            closeClueBtn.addEventListener('click', closeClueModal);
+
+            // =========================================================
+            // 12. 물리 충돌(수평 이동 + 구조물 위 착지) & 괴물 추격
+            // =========================================================
+            function getFloorHeightAt(x, z, currentY) {
+                if (inBasement) return basementCenter.y;
+
+                let highestY = 0;
+                const allColliders = [
+                    ...boxColliders,
+                    ...doorColliders.filter((d) => d.active)
+                ];
+
+                for (let box of allColliders) {
+                    if (
+                        x + playerRadius * 0.75 > box.minX &&
+                        x - playerRadius * 0.75 < box.maxX &&
+                        z + playerRadius * 0.75 > box.minZ &&
+                        z - playerRadius * 0.75 < box.maxZ
+                    ) {
+                        if (currentY >= box.maxY - 0.14 && box.maxY > highestY) {
+                            highestY = box.maxY;
+                        }
+                    }
+                }
+                return highestY;
+            }
+
+            function checkHorizontalCollision(newX, newZ, currentY) {
+                if (inBasement) {
+                    const pad = 0.45;
+                    return (
+                        newX - pad < basementCenter.x - 3.3 ||
+                        newX + pad > basementCenter.x + 3.3 ||
+                        newZ - pad < basementCenter.z - 3.3 ||
+                        newZ + pad > basementCenter.z + 3.3
+                    );
+                }
+
+                const allColliders = [
+                    ...boxColliders,
+                    ...doorColliders.filter((d) => d.active)
+                ];
+
+                for (let box of allColliders) {
+                    if (currentY < box.maxY - 0.14 && currentY + playerHeight > box.minY + 0.08) {
+                        if (
+                            newX + playerRadius > box.minX &&
+                            newX - playerRadius < box.maxX &&
+                            newZ + playerRadius > box.minZ &&
+                            newZ - playerRadius < box.maxZ
+                        ) {
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            }
+
+            // 괴물 전용 충돌 체크: 닫힌 문과 문으로 구획된 방 내부 진입 차단 + 문 앞 대기/끼임 방지
+            function isGhostBlockedAt(x, z) {
+                const ghostRadius = 0.62;
+                const allColliders = [
+                    ...boxColliders,
+                    ...doorColliders.filter((d) => d.active)
+                ];
+
+                for (let box of allColliders) {
+                    if (
+                        x + ghostRadius > box.minX &&
+                        x - ghostRadius < box.maxX &&
+                        z + ghostRadius > box.minZ &&
+                        z - ghostRadius < box.maxZ
+                    ) {
+                        return true;
+                    }
+                }
+
+                // 닫힌 문 앞(문턱 기준 반경 1.45m 이내)에서도 괴물이 서성이며 대기하지 못하도록 완충 차단
+                for (let d of animatedDoors) {
+                    if (!d.isOpen) {
+                        const c = d.collider;
+                        const doorCenterX = (c.minX + c.maxX) / 2;
+                        const doorCenterZ = (c.minZ + c.maxZ) / 2;
+                        const distToDoor = Math.hypot(x - doorCenterX, z - doorCenterZ);
+                        if (distToDoor < 1.45) {
+                            return true;
+                        }
+                    }
+                }
+
+                // 각 방 구역 출입문 개폐 확인: 문이 닫혀 있으면 방 안쪽 진입 불가
+                // 1) 응급 접수실 (x: -20..-2, z: 11..20)
+                if (x > -20 && x < -2 && z > 11 && z < 20) {
+                    const d1 = animatedDoors[0];
+                    const d2 = animatedDoors[1];
+                    if (!d1.isOpen && !d2.isOpen) return true;
+                }
+
+                // 2) 입원 병동 (x: 4..20, z: 11..20)
+                if (x > 4 && x < 20 && z > 11 && z < 20) {
+                    const d3 = animatedDoors[2];
+                    const d4 = animatedDoors[3];
+                    if (!d3.isOpen && !d4.isOpen) return true;
+                }
+
+                // 3) 중환자실 (x: -20..-6.5, z: -20..-7)
+                if (x > -20 && x < -6.5 && z > -20 && z < -7) {
+                    const d5 = animatedDoors[4];
+                    const d6 = animatedDoors[5];
+                    if (!d5.isOpen && !d6.isOpen) return true;
+                }
+
+                // 4) 약제실 (x: 6.5..20, z: -20..-7)
+                if (x > 6.5 && x < 20 && z > -20 && z < -7) {
+                    const d7 = animatedDoors[6];
+                    const d8 = animatedDoors[7];
+                    if (!d7.isOpen && !d8.isOpen) return true;
+                }
+
+                // 5) 원장실 (x: -20..-9.3, z: -2.5..2.5)
+                if (x > -20 && x < -9.3 && z > -2.5 && z < 2.5) {
+                    const d9 = animatedDoors[8];
+                    if (!d9.isOpen) return true;
+                }
+
+                // 6) 격리 병실 (x: 9.3..20, z: -2.5..2.5)
+                if (x > 9.3 && x < 20 && z > -2.5 && z < 2.5) {
+                    const d10 = animatedDoors[9];
+                    if (!d10.isOpen) return true;
+                }
+
+                // 7) 진료실 (x: -20..-9.3, z: 3.2..8.2)
+                if (x > -20 && x < -9.3 && z > 3.2 && z < 8.2) {
+                    const d11 = animatedDoors[10];
+                    if (!d11.isOpen) return true;
+                }
+
+                // 8) 회복실 (x: 9.3..20, z: 3.2..8.2)
+                if (x > 9.3 && x < 20 && z > 3.2 && z < 8.2) {
+                    const d12 = animatedDoors[11];
+                    if (!d12.isOpen) return true;
+                }
+
+                return false;
+            }
+
+            let stepAccumulator = 0;
+
+            function updatePlayer(dt) {
+                let moveForward = 0;
+                let moveRight = 0;
+                if (keys['KeyW'] || keys['ArrowUp']) moveForward += 1;
+                if (keys['KeyS'] || keys['ArrowDown']) moveForward -= 1;
+                if (keys['KeyD'] || keys['ArrowRight']) moveRight += 1;
+                if (keys['KeyA'] || keys['ArrowLeft']) moveRight -= 1;
+
+                const isMoving = moveForward !== 0 || moveRight !== 0;
+                const isSprinting = (keys['ShiftLeft'] || keys['ShiftRight']) && isMoving;
+                const speed = isSprinting ? 6.4 : 4.25;
+
+                if (isMoving) {
+                    const len = Math.hypot(moveForward, moveRight);
+                    moveForward /= len;
+                    moveRight /= len;
+
+                    const forwardX = -Math.sin(cameraYaw);
+                    const forwardZ = -Math.cos(cameraYaw);
+                    const rightX = Math.cos(cameraYaw);
+                    const rightZ = -Math.sin(cameraYaw);
+
+                    const dirX = forwardX * moveForward + rightX * moveRight;
+                    const dirZ = forwardZ * moveForward + rightZ * moveRight;
+
+                    const nextX = playerGroup.position.x + dirX * speed * dt;
+                    const nextZ = playerGroup.position.z + dirZ * speed * dt;
+
+                    if (!checkHorizontalCollision(nextX, playerGroup.position.z, playerY)) {
+                        playerGroup.position.x = nextX;
+                    }
+                    if (!checkHorizontalCollision(playerGroup.position.x, nextZ, playerY)) {
+                        playerGroup.position.z = nextZ;
+                    }
+
+                    const targetRot = Math.atan2(dirX, dirZ);
+                    playerGroup.rotation.y = targetRot;
+
+                    if (isGrounded) {
+                        stepAccumulator += dt * (isSprinting ? 1.55 : 1.1);
+                        if (stepAccumulator >= 0.55) {
+                            stepAccumulator = 0;
+                            audio.step();
+                        }
+                    }
+                } else {
+                    stepAccumulator = 0.35;
+                }
+
+                // 중력 및 구조물 위 착지
+                const groundY = getFloorHeightAt(playerGroup.position.x, playerGroup.position.z, playerY);
+                playerVelY -= 18.5 * dt;
+                playerY += playerVelY * dt;
+
+                if (playerY <= groundY) {
+                    playerY = groundY;
+                    playerVelY = 0;
+                    isGrounded = true;
+                } else {
+                    isGrounded = false;
+                }
+
+                playerGroup.position.y = playerY;
+
+                // 1인칭 눈높이 카메라 위치 및 시선 방향 갱신
+                const walkBob = (isMoving && isGrounded) ? Math.sin(stepAccumulator * Math.PI * 3.6) * 0.045 : 0;
+                camera.position.set(
+                    playerGroup.position.x,
+                    playerGroup.position.y + eyeHeight + walkBob,
+                    playerGroup.position.z
+                );
+
+                const euler = new THREE.Euler(cameraPitch, cameraYaw, 0, 'YXZ');
+                camera.quaternion.setFromEuler(euler);
+            }
+
+            function updateDoors(dt) {
+                for (let d of animatedDoors) {
+                    const goal = d.isOpen ? d.openAngle : d.closedAngle;
+                    d.pivot.rotation.y += (goal - d.pivot.rotation.y) * (1 - Math.exp(-14 * dt));
+                }
+            }
+
+            function updateGhost(dt, elapsed) {
+                if (inBasement) {
+                    ghostGroup.visible = false;
+                    vignetteEl.classList.remove('danger');
+                    return;
+                }
+
+                ghostGroup.visible = true;
+                const dx = playerGroup.position.x - ghostState.x;
+                const dz = playerGroup.position.z - ghostState.z;
+                const dist = Math.hypot(dx, dz);
+
+                if (dist > 0.05) {
+                    const step = Math.min(dist, ghostState.speed * dt);
+                    let moved = false;
+
+                    // 끼임 탈출 상태라면 일정 시간 동안 복도/우회 방향으로 확실히 이동
+                    if (ghostState.unstuckTime > 0) {
+                        ghostState.unstuckTime -= dt;
+                        const ux = ghostState.x + ghostState.unstuckDirX * step * 1.15;
+                        const uz = ghostState.z + ghostState.unstuckDirZ * step * 1.15;
+                        if (!isGhostBlockedAt(ux, ghostState.z)) {
+                            ghostState.x = ux;
+                            moved = true;
+                        }
+                        if (!isGhostBlockedAt(ghostState.x, uz)) {
+                            ghostState.z = uz;
+                            moved = true;
+                        }
+                        if (!moved) {
+                            ghostState.unstuckTime = 0;
+                        }
+                    }
+
+                    if (!moved) {
+                        const nx = ghostState.x + (dx / dist) * step;
+                        const nz = ghostState.z + (dz / dist) * step;
+
+                        if (!isGhostBlockedAt(nx, ghostState.z)) {
+                            ghostState.x = nx;
+                            moved = true;
+                        }
+                        if (!isGhostBlockedAt(ghostState.x, nz)) {
+                            ghostState.z = nz;
+                            moved = true;
+                        }
+
+                        // 닫힌 문 앞이나 벽에 막혀 직선 이동이 안 될 때 좌/우 및 대각선 우회 이동
+                        if (!moved) {
+                            const angles = [
+                                Math.PI / 2,
+                                -Math.PI / 2,
+                                Math.PI / 4,
+                                -Math.PI / 4,
+                                (3 * Math.PI) / 4,
+                                (-3 * Math.PI) / 4
+                            ];
+                            const baseAngle = Math.atan2(dz, dx);
+                            for (let a of angles) {
+                                const tryX = ghostState.x + Math.cos(baseAngle + a) * step;
+                                const tryZ = ghostState.z + Math.sin(baseAngle + a) * step;
+                                if (!isGhostBlockedAt(tryX, tryZ)) {
+                                    ghostState.x = tryX;
+                                    ghostState.z = tryZ;
+                                    moved = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+
+                    // 실제 이동 거리가 거의 없으면(끼임/문 앞 대기 방지) 복도 중앙 방향으로 강제 우회
+                    const movedDist = Math.hypot(ghostState.x - ghostState.lastX, ghostState.z - ghostState.lastZ);
+                    if (movedDist < step * 0.18) {
+                        ghostState.stuckTimer += dt;
+                        if (ghostState.stuckTimer > 0.35) {
+                            const toCenterX = -ghostState.x;
+                            const toCenterZ = -ghostState.z;
+                            const centerLen = Math.hypot(toCenterX, toCenterZ) || 1;
+                            ghostState.unstuckDirX = toCenterX / centerLen;
+                            ghostState.unstuckDirZ = toCenterZ / centerLen;
+                            ghostState.unstuckTime = 0.75;
+                            ghostState.stuckTimer = 0;
+                        }
+                    } else {
+                        ghostState.stuckTimer = Math.max(0, ghostState.stuckTimer - dt * 2);
+                    }
+                }
+
+                ghostState.lastX = ghostState.x;
+                ghostState.lastZ = ghostState.z;
+
+                ghostGroup.position.x = ghostState.x;
+                ghostGroup.position.z = ghostState.z;
+                ghostGroup.position.y = Math.sin(elapsed * 5.2) * 0.08;
+                ghostGroup.rotation.y = Math.atan2(dx, dz);
+
+                if (dist < 7.8) {
+                    vignetteEl.classList.add('danger');
+                } else {
+                    vignetteEl.classList.remove('danger');
+                }
+
+                if (dist < 1.05 && Math.abs(playerY - 0) < 1.2) {
+                    triggerJumpscare();
+                }
+            }
+
+            function triggerJumpscare() {
+                if (gameState !== 'playing') return;
+                gameState = 'jumpscare';
+                vignetteEl.classList.remove('danger');
+                interactPromptEl.classList.remove('visible');
+
+                if (document.pointerLockElement) {
+                    try { document.exitPointerLock(); } catch (e) {}
+                }
+
+                jumpscareOverlayEl.classList.add('active');
+                audio.jumpscare();
+
+                clearTimeout(jumpscareTimer);
+                jumpscareTimer = setTimeout(() => {
+                    jumpscareOverlayEl.classList.remove('active');
+                    finishGame('gameover');
+                }, 1300);
+            }
+
+            function finishGame(result) {
+                gameState = result;
+                vignetteEl.classList.remove('danger');
+                interactPromptEl.classList.remove('visible');
+
+                if (document.pointerLockElement) {
+                    try { document.exitPointerLock(); } catch (e) {}
+                }
+
+                if (result === 'gameover') {
+                    overlayKickerEl.textContent = 'YOU WERE CAUGHT';
+                    overlayTitleEl.textContent = '어둠 속 괴물에게 붙잡혔습니다';
+                    overlayDescEl.textContent = `수집한 단서: ${foundClues} / 4. 닫힌 문을 활용하고 구조물 위로 뛰어올라 괴물을 따돌려 보세요.`;
+                    startBtn.textContent = '다시 도전하기';
+                } else if (result === 'escaped') {
+                    audio.escape();
+                    overlayKickerEl.textContent = 'ESCAPED';
+                    overlayTitleEl.textContent = '폐병원 비상구 탈출 성공!';
+                    overlayDescEl.textContent = '4개의 단서를 모두 모아 어둡고 기괴한 병원에서 무사히 빠져나왔습니다.';
+                    startBtn.textContent = '다시 플레이하기';
+                }
+
+                overlayEl.classList.remove('hidden');
+                overlayEl.classList.add('flex');
+            }
+
+            function resetGame() {
+                hasDrainKey = false;
+                drainUnlocked = false;
+                exitUnlocked = false;
+                inBasement = false;
+                foundClues = 0;
+                flashlightOn = true;
+                flashlight.intensity = 3.2;
+
+                clueCountEl.textContent = '0 / 4';
+                keyStatusEl.textContent = '배수구 열쇠: 미발견';
+                keyStatusEl.className = 'text-xs font-bold px-2.5 py-1 rounded-lg bg-zinc-900 text-zinc-400 border border-zinc-800';
+                exitStatusEl.textContent = '비상구: 잠김';
+                exitStatusEl.className = 'text-xs font-bold px-2.5 py-1 rounded-lg bg-zinc-900 text-zinc-400 border border-zinc-800';
+
+                exitDoorMat.color.setHex(0x52616a);
+                exitDoorMat.emissive.setHex(0x10251b);
+
+                keyGroup.visible = true;
+                interactiveObjects.forEach((item) => {
+                    if (item.type === 'key') item.data.collected = false;
+                });
+
+                clueMeshes.forEach((c) => {
+                    c.found = false;
+                    c.orb.visible = true;
+                });
+
+                animatedDoors.forEach((d) => {
+                    d.isOpen = false;
+                    d.collider.active = true;
+                    d.pivot.rotation.y = d.closedAngle;
+                });
+
+                playerY = 0;
+                playerVelY = 0;
+                isGrounded = true;
+                playerGroup.position.set(0, 0, 16.5);
+                cameraYaw = 0;
+                cameraPitch = 0;
+
+                ghostState.x = 0;
+                ghostState.z = -12.5;
+                ghostState.lastX = 0;
+                ghostState.lastZ = -12.5;
+                ghostState.stuckTimer = 0;
+                ghostState.unstuckTime = 0;
+                ghostGroup.position.set(ghostState.x, 0, ghostState.z);
+                ghostGroup.visible = true;
+            }
+
+            startBtn.addEventListener('click', () => {
+                audio.init();
+                resetGame();
+                overlayEl.classList.add('hidden');
+                overlayEl.classList.remove('flex');
+                gameState = 'playing';
+                interactionRaycastTimer = 0;
+                updateInteractionRaycast();
+                try {
+                    renderer.domElement.requestPointerLock();
+                } catch (e) {}
+                showToast('단서 4개와 배수구 열쇠를 찾아 탈출하세요!', 2600);
+            });
+
+            soundToggleBtn.addEventListener('click', () => {
+                const enabled = audio.toggle();
+                soundToggleBtn.textContent = enabled ? '사운드: 켜짐' : '사운드: 꺼짐';
+            });
+
+            // =========================================================
+            // 13. 리사이즈 및 메인 애니메이션 루프
+            // =========================================================
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            const clock = new THREE.Clock();
+
+            function animate() {
+                requestAnimationFrame(animate);
+                const dt = Math.min(clock.getDelta(), 0.05);
+                const elapsed = clock.getElapsedTime();
+
+                // 단서 오브젝트 부유 회전 애니메이션
+                clueMeshes.forEach((c, idx) => {
+                    if (!c.found) {
+                        c.orb.rotation.y = elapsed * 1.8 + idx;
+                        c.orb.position.y = c.pos[1] + Math.sin(elapsed * 2.6 + idx) * 0.06;
+                    }
+                });
+
+                if (gameState === 'playing') {
+                    updatePlayer(dt);
+                    updateDoors(dt);
+                    updateGhost(dt, elapsed);
+                    interactionRaycastTimer += dt;
+                    if (interactionRaycastTimer >= 0.075) {
+                        interactionRaycastTimer = 0;
+                        updateInteractionRaycast();
+                    }
+                } else {
+                    updateDoors(dt);
+                }
+
+                renderer.render(scene, camera);
+            }
+
+            window.onload = function () {
+                animate();
+            };
+        })();
+    </script>
+</body>
+</html>
