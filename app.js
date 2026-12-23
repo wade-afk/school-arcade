@@ -107,6 +107,8 @@ if ($('grid')) {
     const r = load().map(id => G.find(g => g.id === id)).filter(Boolean);
     $('recent').hidden = !r.length; $('recentRow').replaceChildren(...r.map(tile));
   };
+  // 새로고침하면 최근에 한 게임을 비운다(게임을 하고 돌아올 때는 남는다)
+  if (performance.getEntriesByType('navigation')[0]?.type === 'reload') try { localStorage.removeItem('arcade-recent'); } catch {}
   showRecent(); addEventListener('pageshow', showRecent);
 }
 
