@@ -28,6 +28,8 @@ button,input{font:inherit;letter-spacing:inherit;color:inherit}
 .tile.m b{inset:auto 19px 16px;font-size:22px;font-weight:800}.tile.l b{inset:auto 26px 22px;font-size:34px;font-weight:800;letter-spacing:-.045em}
 .tile i{position:absolute;z-index:2;top:10px;left:10px;padding:3px 9px;border-radius:9px;background:var(--hot);font-style:normal;font-size:13px;font-weight:700}
 @media(hover:hover){.tile:hover{transform:translateY(-4px) scale(1.012);z-index:2;box-shadow:0 0 0 3px #fff,0 18px 34px -8px rgb(20 21 26/.5)}}
+.any{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border-radius:clamp(13px,1.2vw,20px);background:#fff;color:var(--ink);font-size:14px;font-weight:600;line-height:1.2;text-align:center;transition:background .2s,color .2s}
+.any svg{width:38px;height:38px;fill:currentColor}.any:hover{background:var(--ink);color:#fff}
 .none{padding:56px 0 72px;font-size:18px;color:var(--mute)}
 h2{font-size:24px;font-weight:800;line-height:1.25;letter-spacing:-.035em}
 .sub{padding-block:40px 14px}

@@ -16,11 +16,11 @@ function tile(g) {
 // 크기가 다른 타일을 빈칸 없이 채우는 배치를 찾는다
 function pack(sizes, cols) {
   const used = new Set(), spots = []; let rows = 0;
-  for (const s of sizes) for (let k = 0, done = false; !done; k++) {
+  for (const [s, h] of sizes) for (let k = 0, done = false; !done; k++) {
     const x = k % cols, y = Math.floor(k / cols); if (x + s > cols) continue;
-    const cells = []; for (let i = 0; i < s; i++) for (let j = 0; j < s; j++) cells.push(`${x + i},${y + j}`);
+    const cells = []; for (let i = 0; i < s; i++) for (let j = 0; j < h; j++) cells.push(`${x + i},${y + j}`);
     if (cells.some(c => used.has(c))) continue;
-    cells.forEach(c => used.add(c)); spots.push([x, y, s]); rows = Math.max(rows, y + s); done = true;
+    cells.forEach(c => used.add(c)); spots.push([x, y, s, h]); rows = Math.max(rows, y + h); done = true;
   }
   return { spots, gaps: rows * cols - used.size };
 }
@@ -30,11 +30,15 @@ function shuffle(list) {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
-function layout(items, cols) {
+// 칸 수가 딱 떨어지지 않으면 남는 1~3칸을 "아무거나 하기" 타일로 채운다
+function layout(items, choices, filler) {
+  const area = items.reduce((n, g) => n + (g.big ? 4 : 1), 0), left = c => (c - area % c) % c;
+  const cols = choices.reduce((a, b) => left(b) < left(a) ? b : a), spare = left(cols);
+  if (filler && spare && spare <= 3) items = [...items, { any: spare }];
   let best;
   for (let t = 0; t < 400 && best?.gaps !== 0; t++) {
-    const order = shuffle(items), p = pack(order.map(g => g.big ? 2 : 1), cols);
-    if (!best || p.gaps < best.gaps) best = { ...p, order };
+    const order = shuffle(items), p = pack(order.map(g => g.any ? [g.any, 1] : g.big ? [2, 2] : [1, 1]), cols);
+    if (!best || p.gaps < best.gaps) best = { ...p, order, cols };
   }
   return best;
 }
@@ -66,7 +70,7 @@ document.addEventListener('visibilitychange', () => document.hidden && stop());
 addEventListener('pagehide', stop);
 
 if ($('grid')) {
-  let tag = '전체', cols = 0;
+  let tag = '전체', band = '';
   const inView = new Set(), seen = matchMedia('(hover:none)').matches && !calm ? new IntersectionObserver(l => {
     l.forEach(e => e.isIntersecting ? inView.add(e.target) : inView.delete(e.target));
     if (live && inView.has(live.parentNode)) return;
@@ -74,24 +78,31 @@ if ($('grid')) {
     if (next) play(next, next.dataset.video); else stop();
   }, { threshold: .9 }) : null;
   const count = {}; G.forEach(g => g.tags.forEach(t => count[t] = (count[t] || 0) + 1));
-  const width = () => innerWidth < 900 ? 4 : 8;
+  const width = () => innerWidth < 900 ? '4' : innerWidth < 1200 ? '8,7,6' : '8,9,7';
+  const lucky = e => { e.preventDefault(); location.href = 'play.html?g=' + G[Math.floor(Math.random() * G.length)].id; };
+  const anyTile = () => {
+    const a = document.createElement('a'), b = document.createElement('b');
+    a.className = 'any'; a.href = '#grid'; a.onclick = lucky; b.textContent = '아무거나 하기';
+    a.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M6 2h12a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4Zm1.500 3.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm4.500 4.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm4.500 4.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/></svg>';
+    a.append(b); return a;
+  };
   const draw = () => {
-    cols = width();
+    band = width();
     const q = $('find').value.trim().toLowerCase();
     const items = G.filter(g => (tag === '전체' || g.tags.includes(tag)) && (g.title + g.tags.join()).toLowerCase().includes(q));
     $('none').hidden = items.length > 0;
-    const grid = $('grid'); grid.replaceChildren(); grid.style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`;
+    const grid = $('grid'); grid.replaceChildren();
     if (!items.length) return;
-    const p = layout(items, cols); seen?.disconnect(); inView.clear(); stop();
-    const place = (el, [x, y, s]) => { el.style.gridArea = `${y + 1}/${x + 1}/span ${s}/span ${s}`; if (s > 1) el.classList.add('m'); grid.append(el); };
-    p.order.forEach((g, i) => { const a = tile(g); place(a, p.spots[i]); if (p.spots[i][2] > 1 && g.video) { a.dataset.video = g.video; seen?.observe(a); } });
+    const p = layout(items, band.split(',').map(Number), tag === '전체' && !q); grid.style.gridTemplateColumns = `repeat(${p.cols},minmax(0,1fr))`; seen?.disconnect(); inView.clear(); stop();
+    const place = (el, [x, y, s, h]) => { el.style.gridArea = `${y + 1}/${x + 1}/span ${h}/span ${s}`; if (h > 1) el.classList.add('m'); grid.append(el); };
+    p.order.forEach((g, i) => { const a = g.any ? anyTile() : tile(g); place(a, p.spots[i]); if (g.big && g.video) { a.dataset.video = g.video; seen?.observe(a); } });
   };
   for (const t of ['전체', ...Object.keys(count).sort((a, b) => count[b] - count[a])]) {
     const b = document.createElement('button'); b.textContent = t; b.setAttribute('aria-pressed', t === tag);
     b.onclick = () => { tag = t; for (const x of $('tags').children) x.setAttribute('aria-pressed', x === b); draw(); };
     $('tags').append(b);
   }
-  $('find').oninput = draw; $('any').onclick = e => { e.preventDefault(); location.href = 'play.html?g=' + G[Math.floor(Math.random() * G.length)].id; }; addEventListener('resize', () => width() !== cols && draw()); draw();
+  $('find').oninput = draw; $('any').onclick = lucky; addEventListener('resize', () => width() !== band && draw()); draw();
   const showRecent = () => {
     const r = load().map(id => G.find(g => g.id === id)).filter(Boolean);
     $('recent').hidden = !r.length; $('recentRow').replaceChildren(...r.map(tile));
