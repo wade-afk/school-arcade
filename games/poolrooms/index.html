@@ -1025,7 +1025,7 @@
             }
 
             // 지상의 4마리 괴물 스폰
-            spawnMonsterEntity(12, 12, 'stalker_red', 0xff0000); // 시작 위치에서 조금 떨어진 복도에 배치
+            spawnMonsterEntity(4, 16, 'stalker_red', 0xff0000); // 시작 지점 왼쪽 복도에서 등장
             spawnMonsterEntity(20, 60, 'stalker_crimson', 0x990000);
             spawnMonsterEntity(88, 12, 'stalker_yellow', 0xfacc15);
             spawnMonsterEntity(48, 36, 'stalker_dark', 0xff3300);
@@ -1957,8 +1957,9 @@
             document.getElementById('fuse-count').innerText = '0';
 
             camera.position.set(4, 1.6, 4);
-            yaw = 0; pitch = 0;
-            camera.rotation.set(0,0,0);
+            yaw = 0.5; pitch = 0; // 시작 시 왼쪽 복도가 화면에 보이도록 방향 조정
+            camera.rotation.order = 'YXZ';
+            camera.rotation.set(0, yaw, 0);
 
             safeRequestPointerLock();
         }
