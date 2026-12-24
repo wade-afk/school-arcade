@@ -89,11 +89,13 @@ if ($('grid')) {
   const draw = () => {
     band = width();
     const q = $('find').value.trim().toLowerCase();
-    const items = G.filter(g => (tag === '전체' || g.tags.includes(tag)) && (g.title + g.tags.join()).toLowerCase().includes(q));
+    const all = tag === '전체' && !q; // 첫 화면에서는 학생 게임만 모자이크에, 공개 게임은 아래 구역에 둔다
+    $('open').hidden = !(all && G.some(g => g.open));
+    const items = G.filter(g => !(all && g.open) && (tag === '전체' || g.tags.includes(tag)) && (g.title + g.tags.join()).toLowerCase().includes(q));
     $('none').hidden = items.length > 0;
     const grid = $('grid'); grid.replaceChildren();
     if (!items.length) return;
-    const p = layout(items, band.split(',').map(Number), tag === '전체' && !q); grid.style.gridTemplateColumns = `repeat(${p.cols},minmax(0,1fr))`; seen?.disconnect(); inView.clear(); stop();
+    const p = layout(items, band.split(',').map(Number), all); grid.style.gridTemplateColumns = `repeat(${p.cols},minmax(0,1fr))`; seen?.disconnect(); inView.clear(); stop();
     const place = (el, [x, y, s, h]) => { el.style.gridArea = `${y + 1}/${x + 1}/span ${h}/span ${s}`; if (h > 1) el.classList.add('m'); grid.append(el); };
     p.order.forEach((g, i) => { const a = g.any ? anyTile() : tile(g); place(a, p.spots[i]); if (g.big && g.video) { a.dataset.video = g.video; seen?.observe(a); } });
   };
@@ -103,6 +105,7 @@ if ($('grid')) {
     $('tags').append(b);
   }
   $('find').oninput = draw; $('any').onclick = lucky; addEventListener('resize', () => width() !== band && draw()); draw();
+  $('openRow').replaceChildren(...G.filter(g => g.open).map(tile));
   const showRecent = () => {
     const r = load().map(id => G.find(g => g.id === id)).filter(Boolean);
     $('recent').hidden = !r.length; $('recentRow').replaceChildren(...r.map(tile));

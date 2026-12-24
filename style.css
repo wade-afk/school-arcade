@@ -33,6 +33,7 @@ button,input{font:inherit;letter-spacing:inherit;color:inherit}
 .none{padding:56px 0 72px;font-size:18px;color:var(--mute)}
 h2{font-size:24px;font-weight:800;line-height:1.25;letter-spacing:-.035em}
 .sub{padding-block:40px 14px}
+.lead{margin:-10px 0 14px;color:var(--mute);font-size:15px}
 .row{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:var(--gap)}
 .foot{margin-top:48px;border-top:1px solid var(--line);padding-block:24px 32px;color:var(--mute);font-size:14px}
 
